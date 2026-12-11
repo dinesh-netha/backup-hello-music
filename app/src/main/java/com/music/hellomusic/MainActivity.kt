@@ -196,6 +196,8 @@ import com.music.hellomusic.ui.screens.ListenTogetherScreen
 import com.music.hellomusic.ui.screens.PartyServerEditor
 import com.music.hellomusic.ui.screens.SignatureApiEditor
 import com.music.hellomusic.ui.screens.SettingsScreen
+import com.music.hellomusic.ui.carmode.CarModeHost
+import com.music.hellomusic.ui.carmode.CarModeSettings
 import com.music.hellomusic.ui.screens.SourceEditorAlert
 import com.music.hellomusic.ui.screens.SourcesScreen
 import com.music.hellomusic.data.sources.TrackMatcher
@@ -3320,6 +3322,7 @@ private fun HelloMusicApp(
                                 onSources = { navigator.push(AppRoute.Sources) },
                                 onListenTogether = { navigator.push(AppRoute.ListenTogether) },
                                 onWearOs = { navigator.push(AppRoute.WearOs) },
+                                onCarMode = { CarModeSettings.openCarMode() },
                                 onSpotifyCanvasAuth = { showSpotifyCanvasAuth = true },
                                 onAppLanguage = { showAppLanguage = true },
                                 onEditSignatureApi = { editingSignatureApi = true },
@@ -5823,6 +5826,21 @@ private fun HelloMusicApp(
                 )
             }
         }
+
+        // ---- Car Mode, over everything else ----
+        CarModeHost(
+            player = player,
+            controller = controller,
+            viewModel = viewModel,
+            isBusy = playPauseBusy,
+            shuffle = shuffleEnabled,
+            autoplay = autoplayEnabled,
+            signedIn = signedIn,
+            likeStatusOf = likeStatusOf,
+            toggleLikeOf = toggleLikeOf,
+            togglePlayPause = togglePlayPause,
+            playFrom = { songs, index, title -> playFrom(songs, index, QueueSource(title, PlaybackSourceType.BROWSE)) },
+        )
 
         if (showLyricsSources) {
             BackHandler { showLyricsSources = false }
