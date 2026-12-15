@@ -717,6 +717,15 @@
   }
 }
 
+.dab-root[data-motion='subtle'] .dab-layer {
+  animation-duration: 48s !important;
+}
+
+.dab-root[data-motion='static'] .dab-layer {
+  animation: none !important;
+  will-change: auto;
+}
+
 @keyframes dab-morph-1 {
   0% {
     transform: translate3d(-16%, -10%, 0) scale(1.04, 0.92) rotate(0deg);

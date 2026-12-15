@@ -100,6 +100,27 @@ class AndroidAutoMediaLibraryTest {
     }
 
     @Test
+    fun testLanguageFoldersAreBrowsable() = runBlocking {
+        val library = withContext(Dispatchers.Main) {
+            mediaBrowser.getChildren("more", 0, 20, null)
+        }.get(10, TimeUnit.SECONDS)
+        assertTrue(library.value.orEmpty().any { it.mediaId == "languages" })
+
+        val languages = withContext(Dispatchers.Main) {
+            mediaBrowser.getChildren("languages", 0, 20, null)
+        }.get(10, TimeUnit.SECONDS).value.orEmpty()
+        assertEquals(
+            listOf("language:te", "language:hi", "language:en", "language:ta", "language:kn", "language:ml"),
+            languages.map { it.mediaId },
+        )
+        assertTrue(languages.all { it.mediaMetadata.isBrowsable == true && it.mediaMetadata.isPlayable == false })
+        val item = withContext(Dispatchers.Main) {
+            mediaBrowser.getItem("language:te")
+        }.get(10, TimeUnit.SECONDS)
+        assertEquals("Telugu", item.value?.mediaMetadata?.title?.toString())
+    }
+
+    @Test
     fun testPaginationBoundaries() = runBlocking {
         val firstPage = withContext(Dispatchers.Main) {
             mediaBrowser.getChildren("root", 0, 2, null).get(10, TimeUnit.SECONDS)

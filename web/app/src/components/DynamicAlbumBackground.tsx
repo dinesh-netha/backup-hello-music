@@ -10,6 +10,7 @@ export interface DynamicAlbumBackgroundProps {
   fallbackArtworkUrl?: string | null;
   variant?: DynamicAlbumBackgroundVariant;
   paused?: boolean;
+  motion?: 'cinematic' | 'subtle' | 'static';
   className?: string;
 }
 
@@ -92,6 +93,7 @@ export function DynamicAlbumBackground({
   fallbackArtworkUrl = null,
   variant = 'fullscreen',
   paused = false,
+  motion = 'cinematic',
   className = '',
 }: DynamicAlbumBackgroundProps) {
   const palette = useAlbumPalette(artworkUrl, fallbackArtworkUrl);
@@ -150,6 +152,7 @@ export function DynamicAlbumBackground({
       data-renderer={useWebgl && webglActive ? 'webgl' : 'css'}
       data-monochrome={palette.monochrome || undefined}
       data-paused={effectivePaused || undefined}
+      data-motion={motion}
     >
       {/* 4K GPU-accelerated liquid color shader (active in fullscreen when WebGL is available) */}
       {useWebgl && <FluidColorCanvas palette={palette} paused={effectivePaused} onActiveChange={setWebglActive} />}
@@ -158,11 +161,11 @@ export function DynamicAlbumBackground({
       <div
         className="dab-css-stage absolute inset-0 scale-122"
         style={{
-          filter,
+          filter: motion === 'cinematic' ? filter : undefined,
           ...(isPage ? undefined : { opacity: useWebgl && webglActive ? 0 : opacity }),
         }}
       >
-        {layers.map((style, idx) => (
+        {(motion === 'cinematic' ? layers : layers.slice(0, 3)).map((style, idx) => (
           <div key={idx} className="dab-layer absolute -inset-1/3" style={style} />
         ))}
       </div>
@@ -234,7 +237,9 @@ export function DynamicAlbumBackground({
       )}
 
       {/* Subtle film grain eliminates dark gradient banding in CSS fallback mode */}
-      {!isPage && !(useWebgl && webglActive) && <div className="bg-grain absolute inset-0 opacity-4" />}
+      {motion === 'cinematic' && !isPage && !(useWebgl && webglActive) && (
+        <div className="bg-grain absolute inset-0 opacity-4" />
+      )}
     </div>
   );
 }

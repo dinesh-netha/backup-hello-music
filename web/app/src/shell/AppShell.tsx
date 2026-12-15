@@ -4,7 +4,7 @@ import { startPartySync } from '@/party/partySync';
 import { useDiscordPresence } from '@/playback/discordPresence';
 import { startHistoryReporting } from '@/playback/historyReporting';
 import { startLivePresence } from '@/playback/livePresence';
-import { Outlet } from 'react-router';
+import { Outlet, useMatch } from 'react-router';
 import { DynamicAlbumBackground } from '@/components/DynamicAlbumBackground';
 import { PrefetchLink } from '@/components/PrefetchLink';
 import { config } from '@/config';
@@ -59,6 +59,12 @@ export function AppShell() {
   const artworkUrl = usePlayer((s) => s.nowPlaying?.artworkUrl ?? null);
   const isPlaying = usePlayer((s) => s.status === 'playing' || s.status === 'buffering');
   const siteAmbientActive = isPlaying && !!artworkUrl && !fullScreen;
+  const carMode = useMatch('/car-mode');
+  useEffect(() => {
+    if (carMode && fullScreen) useUi.getState().setFullScreen(false);
+  }, [carMode, fullScreen]);
+
+  if (carMode) return <Outlet />;
 
   let banner = null;
   if (!online) {

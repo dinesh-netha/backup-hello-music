@@ -232,6 +232,7 @@ const val ACTION_TOGGLE_FAVORITE = "com.music.hellomusic.action.TOGGLE_FAVORITE"
 const val ACTION_TOGGLE_SHUFFLE = "com.music.hellomusic.action.TOGGLE_SHUFFLE"
 
 /** Session actions exposed to Android Auto for the track that is playing. */
+private const val ACTION_CYCLE_REPEAT = "com.music.hellomusic.action.CYCLE_REPEAT"
 const val ACTION_START_STATION = "com.music.hellomusic.action.START_STATION"
 const val ACTION_REVERT_TO_ORIGINAL = "com.music.hellomusic.action.REVERT_TO_ORIGINAL"
 const val ACTION_SWAP_TO_VERSION = "com.music.hellomusic.action.SWAP_TO_VERSION"
@@ -861,6 +862,7 @@ class PlaybackService : MediaLibraryService() {
     private val favoriteCommand = SessionCommand(ACTION_TOGGLE_FAVORITE, Bundle.EMPTY)
     private val autoplayCommand = SessionCommand(ACTION_TOGGLE_AUTOPLAY, Bundle.EMPTY)
     private val shuffleCommand = SessionCommand(ACTION_TOGGLE_SHUFFLE, Bundle.EMPTY)
+    private val repeatCommand = SessionCommand(ACTION_CYCLE_REPEAT, Bundle.EMPTY)
     private val startStationCommand = SessionCommand(ACTION_START_STATION, Bundle.EMPTY)
     private val revertToOriginalCommand = SessionCommand(ACTION_REVERT_TO_ORIGINAL, Bundle.EMPTY)
     private val swapToVersionCommand = SessionCommand(ACTION_SWAP_TO_VERSION, Bundle.EMPTY)
@@ -1276,6 +1278,7 @@ class PlaybackService : MediaLibraryService() {
             // Turning repeat-all back off can leave the current item at the end
             // of the queue, which is the same trigger as a normal transition.
             loadAutoplayForCurrentTrack()
+            if (carControllers.isNotEmpty()) refreshCustomLayouts()
         }
 
         /**
@@ -2338,8 +2341,23 @@ class PlaybackService : MediaLibraryService() {
         return listOfNotNull(favorite, shuffle)
     }
 
-    /** Adds Radio/Revert for controllers with room for them, e.g. Android Auto. */
+    /** Adds Repeat, Radio, and Revert while a car controller is connected. */
     private fun carButtons(): List<CommandButton> {
+        val repeatMode = mediaSession?.player?.repeatMode ?: Player.REPEAT_MODE_OFF
+        val repeatIcon = when (repeatMode) {
+            Player.REPEAT_MODE_ALL -> CommandButton.ICON_REPEAT_ALL
+            Player.REPEAT_MODE_ONE -> CommandButton.ICON_REPEAT_ONE
+            else -> CommandButton.ICON_REPEAT_OFF
+        }
+        val repeatLabel = when (repeatMode) {
+            Player.REPEAT_MODE_ALL -> R.string.auto_repeat_one
+            Player.REPEAT_MODE_ONE -> R.string.auto_repeat_off
+            else -> R.string.auto_repeat_all
+        }
+        val repeat = CommandButton.Builder(repeatIcon)
+            .setSessionCommand(repeatCommand)
+            .setDisplayName(getString(repeatLabel))
+            .build()
         val current = player?.currentMediaItem?.toSong()
         val station = current
             ?.takeIf { it.canStartStation() }
@@ -2361,7 +2379,7 @@ class PlaybackService : MediaLibraryService() {
                     .setDisplayName(getString(R.string.revert_to_original))
                     .build()
             }
-        return notificationButtons() + listOfNotNull(station, revert)
+        return notificationButtons() + listOfNotNull(repeat, station, revert)
     }
 
     /** Android Auto / Automotive controllers currently connected to the session. */
@@ -2369,7 +2387,7 @@ class PlaybackService : MediaLibraryService() {
 
     /**
      * Pushes the current button state to every surface: Favorite/Shuffle on
-     * the phone, plus Radio/Revert while a car is connected.
+     * the phone, plus Repeat/Radio/Revert while a car is connected.
      *
      * The phone's media panel, Android Auto and a car's own media centre all
      * read the platform session's custom actions, and Media3 has one slot for
@@ -9541,6 +9559,7 @@ class PlaybackService : MediaLibraryService() {
                 .add(clearBoundedContextCommand)
                 .add(autoplayCommand)
                 .add(shuffleCommand)
+                .add(repeatCommand)
                 .add(startStationCommand)
                 .add(revertToOriginalCommand)
                 .add(swapToVersionCommand)
@@ -9624,6 +9643,17 @@ class PlaybackService : MediaLibraryService() {
                 ACTION_CLEAR_BOUNDED_CONTEXT -> clearBoundedContext()
                 ACTION_TOGGLE_AUTOPLAY -> toggleAutoplayFromNotification()
                 ACTION_TOGGLE_SHUFFLE -> toggleShuffleFromSession()
+                ACTION_CYCLE_REPEAT -> {
+                    val activePlayer = session.player
+                    if (!activePlayer.isCommandAvailable(Player.COMMAND_SET_REPEAT_MODE)) {
+                        return Futures.immediateFuture(SessionResult(SessionError.ERROR_NOT_SUPPORTED))
+                    }
+                    activePlayer.repeatMode = when (activePlayer.repeatMode) {
+                        Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                        Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                        else -> Player.REPEAT_MODE_OFF
+                    }
+                }
                 ACTION_START_STATION -> startStationFromSession()
                 ACTION_REVERT_TO_ORIGINAL -> revertCurrentToOriginal()
                 ACTION_SWAP_TO_VERSION -> swapCurrentToVersion(args)
@@ -9726,12 +9756,37 @@ class PlaybackService : MediaLibraryService() {
                     createFolderItem(MEDIA_RECENTS_ID, getString(R.string.auto_recents), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS),
                     createFolderItem(MEDIA_PLAYLISTS_ID, getString(R.string.playlists), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS, isGrid = true),
                     createFolderItem(MEDIA_LIKED_ID, getString(R.string.auto_liked), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS),
-                    createFolderItem(MEDIA_MORE_ID, getString(R.string.more), folderType = MediaMetadata.FOLDER_TYPE_MIXED),
+                    createFolderItem(MEDIA_MORE_ID, getString(R.string.auto_music_library), folderType = MediaMetadata.FOLDER_TYPE_MIXED),
                 )
                 MEDIA_MORE_ID -> listOf(
+                    createFolderItem(MEDIA_LANGUAGES_ID, getString(R.string.auto_languages)),
                     createFolderItem(MEDIA_DOWNLOADS_ID, getString(R.string.downloads), folderType = MediaMetadata.FOLDER_TYPE_MIXED),
                     createFolderItem(MEDIA_LOCAL_MUSIC_ID, getString(R.string.local_music), folderType = MediaMetadata.FOLDER_TYPE_MIXED),
                 )
+                MEDIA_LANGUAGES_ID -> AUTO_LANGUAGES.map { (id, label) ->
+                    createFolderItem(id, label)
+                }
+                in AUTO_LANGUAGES -> {
+                    val language = AUTO_LANGUAGES.getValue(parentId)
+                    val songs = withTimeoutOrNull(3_500L) {
+                        YtMusicRepository.search("$language songs", SearchFilter.SONGS).getOrNull()
+                    }.orEmpty().mapNotNull { result ->
+                        when (result) {
+                            is SearchResult.Track -> result.song
+                            is SearchResult.TopTrack -> result.song
+                            else -> null
+                        }
+                    }.distinctBy { it.videoId }
+                    if (songs.isEmpty()) {
+                        listOf(createInfoItem(
+                            "msg:language_unavailable",
+                            getString(R.string.auto_unavailable_title),
+                            getString(R.string.auto_unavailable_subtitle),
+                        ))
+                    } else {
+                        autoBrowseItems(songs, QueueSource(language, PlaybackSourceType.BROWSE, parentId))
+                    }
+                }
                 MEDIA_RECENTS_ID -> {
                     val snapshot = snapshotRecents()
                     val songs = if (snapshot.isNotEmpty()) {
@@ -9931,7 +9986,9 @@ class PlaybackService : MediaLibraryService() {
                 MEDIA_RECENTS_ID -> createFolderItem(MEDIA_RECENTS_ID, getString(R.string.auto_recents), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS)
                 MEDIA_QUICK_PICKS_ID -> createFolderItem(MEDIA_QUICK_PICKS_ID, getString(R.string.auto_quick_picks), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS)
                 MEDIA_PLAYLISTS_ID -> createFolderItem(MEDIA_PLAYLISTS_ID, getString(R.string.playlists), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS, isGrid = true)
-                MEDIA_MORE_ID -> createFolderItem(MEDIA_MORE_ID, getString(R.string.more), folderType = MediaMetadata.FOLDER_TYPE_MIXED)
+                MEDIA_MORE_ID -> createFolderItem(MEDIA_MORE_ID, getString(R.string.auto_music_library), folderType = MediaMetadata.FOLDER_TYPE_MIXED)
+                MEDIA_LANGUAGES_ID -> createFolderItem(MEDIA_LANGUAGES_ID, getString(R.string.auto_languages))
+                in AUTO_LANGUAGES -> createFolderItem(mediaId, AUTO_LANGUAGES.getValue(mediaId))
                 MEDIA_LIKED_ID -> createFolderItem(MEDIA_LIKED_ID, getString(R.string.auto_liked), folderType = MediaMetadata.FOLDER_TYPE_PLAYLISTS)
                 MEDIA_DOWNLOADS_ID -> createFolderItem(MEDIA_DOWNLOADS_ID, getString(R.string.downloads))
                 MEDIA_LOCAL_MUSIC_ID -> createFolderItem(MEDIA_LOCAL_MUSIC_ID, getString(R.string.local_music))
@@ -9971,23 +10028,25 @@ class PlaybackService : MediaLibraryService() {
             controller: MediaSession.ControllerInfo,
         ): ListenableFuture<MediaSession.MediaItemsWithStartPosition> = scope.future(Dispatchers.IO) {
             // 1. If player currently holds items in its queue, resume from it
-            val activePlayer = player
-            if (activePlayer != null && activePlayer.mediaItemCount > 0) {
+            val currentPlayback = withContext(Dispatchers.Main.immediate) {
+                val activePlayer = mediaSession.player
+                val count = activePlayer.mediaItemCount
+                if (count == 0) return@withContext null
                 // A head unit gets the same bounded window used for queue
                 // restoration, not a multi-megabyte Binder payload of thousands
                 // of fully-described MediaItems.
-                val count = activePlayer.mediaItemCount
                 val currentIndex = activePlayer.currentMediaItemIndex.coerceIn(0, count - 1)
                 val window = LastPlayed.window(count, currentIndex)
                 val currentItems = window.map { activePlayer.getMediaItemAt(it) }
                 val startIndex = currentIndex - window.first
                 val startPositionMs = activePlayer.currentPosition.coerceAtLeast(0L)
-                return@future MediaSession.MediaItemsWithStartPosition(
+                MediaSession.MediaItemsWithStartPosition(
                     ImmutableList.copyOf(currentItems),
                     startIndex,
                     startPositionMs,
                 )
             }
+            if (currentPlayback != null) return@future currentPlayback
 
             // 2. Fallback to local downloaded songs (offline-ready). Capped, as is
             // the device library below: this answers a headset's play button
@@ -10524,6 +10583,15 @@ class PlaybackService : MediaLibraryService() {
         const val MEDIA_QUICK_PICKS_ID = "quick_picks"
         const val MEDIA_PLAYLISTS_ID = "playlists"
         const val MEDIA_MORE_ID = "more"
+        const val MEDIA_LANGUAGES_ID = "languages"
+        val AUTO_LANGUAGES = mapOf(
+            "language:te" to "Telugu",
+            "language:hi" to "Hindi",
+            "language:en" to "English",
+            "language:ta" to "Tamil",
+            "language:kn" to "Kannada",
+            "language:ml" to "Malayalam",
+        )
         const val MEDIA_LIKED_ID = "liked"
         /** See [scheduleForeignCachePurge]: comfortably past the longest crossfade. */
         const val FOREIGN_CACHE_PURGE_DELAY_MS = 30_000L
