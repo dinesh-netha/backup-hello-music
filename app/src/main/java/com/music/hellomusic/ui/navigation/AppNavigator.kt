@@ -55,6 +55,9 @@ sealed interface AppRoute {
 
     /** The Equalizer's list of preset curves. */
     data object EqualizerPresets : AppRoute
+
+    /** Settings -> Appearance -> Dynamic Island customisation. */
+    data object DynamicIslandSettings : AppRoute
 }
 
 /**

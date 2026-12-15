@@ -163,6 +163,7 @@ import com.music.hellomusic.data.scrobbling.LastFM
 import com.music.hellomusic.data.settings.AppSettings
 import com.music.hellomusic.data.settings.BitPerfectMode
 import com.music.hellomusic.ui.AddonBlockedAlert
+import com.music.hellomusic.island.IslandPermission
 import com.music.hellomusic.ui.IslandPermissionAlert
 import com.music.hellomusic.data.settings.LibrarySort
 import com.music.hellomusic.data.settings.ThemeMode
@@ -175,6 +176,7 @@ import com.music.hellomusic.ui.components.VolumeHud
 import com.music.hellomusic.ui.navigation.AppDestination
 import com.music.hellomusic.ui.navigation.AppRoute
 import com.music.hellomusic.ui.screens.EqualizerPresetPage
+import com.music.hellomusic.ui.screens.DynamicIslandSettingsScreen
 import com.music.hellomusic.ui.screens.SettingsChoicePage
 import com.music.hellomusic.ui.components.SpotifyImportAlert
 import com.music.hellomusic.ui.screens.WearOsScreen
@@ -3287,6 +3289,10 @@ private fun HelloMusicApp(
                                 onChosen = { navigator.pop() },
                                 contentPadding = listPadding,
                             )
+                        } else if (pageRoute == AppRoute.DynamicIslandSettings) {
+                            DynamicIslandSettingsScreen(
+                                contentPadding = listPadding,
+                            )
                         } else if (pageRoute is AppRoute.SettingsChoice) {
                             SettingsChoicePage(
                                 choice = pageRoute.choice,
@@ -3311,6 +3317,7 @@ private fun HelloMusicApp(
                                 onSignOut = { viewModel.signOut() },
                                 onAccountScrobbling = { navigator.push(AppRoute.AccountScrobbling) },
                                 onEqualizer = { navigator.push(AppRoute.Equalizer) },
+                                onDynamicIsland = { navigator.push(AppRoute.DynamicIslandSettings) },
                                 onOpenReplay = {
                                     replayLandingPage = ReplayStoryPage.INTRO
                                     navigator.push(AppRoute.Replay)
@@ -4025,6 +4032,7 @@ private fun HelloMusicApp(
                         is AppRoute.SettingsSection -> stringResource(route.category.title)
                         is AppRoute.SettingsChoice -> stringResource(route.choice.title)
                         AppRoute.EqualizerPresets -> stringResource(R.string.equalizer_preset)
+                        AppRoute.DynamicIslandSettings -> stringResource(R.string.dynamic_island)
                         AppRoute.Replay -> stringResource(R.string.replay)
                         null -> when {
                             detail != null && detailActiveShelf != null -> detailActiveShelf?.title.orEmpty()
@@ -6300,6 +6308,8 @@ private fun HelloMusicApp(
         }
 
         IslandPermissionAlert(hazeState)
+
+        StartupPermissionsPrompt(hazeState)
 
         // Over the page and its frosted bars, under nothing but the alerts.
         DacVolumeHud(hazeState)

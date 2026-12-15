@@ -201,6 +201,7 @@ fun SettingsScreen(
     onSignOut: () -> Unit,
     onAccountScrobbling: () -> Unit,
     onEqualizer: () -> Unit,
+    onDynamicIsland: () -> Unit = {},
     onOpenReplay: () -> Unit,
     /** Opens [DriveBackupScreen], under Backup and Restore. */
     onDriveBackup: () -> Unit,
@@ -1141,38 +1142,17 @@ fun SettingsScreen(
             }
             val islandTitle = stringResource(R.string.dynamic_island)
             row(islandTitle, "island", "overlay", "floating", "camera", "cutout", "notch", "pill", "now playing") {
-                // Off, whatever the setting says, for as long as Android won't
-                // let it be drawn: a switch that is on with nothing to show for
-                // it reads as broken.
                 val shown = dynamicIsland && islandAllowed
-                val toggle = { on: Boolean ->
-                    AppSettings.setDynamicIsland(on)
-                    if (on && !IslandPermission.refresh(context)) IslandPermission.request(context)
-                }
                 SettingsRow(
                     icon = SfIcons.Phone,
                     title = islandTitle,
                     subtitle = stringResource(
-                        if (islandAllowed) R.string.dynamic_island_subtitle else R.string.dynamic_island_needs_permission,
+                        if (!islandAllowed) R.string.dynamic_island_needs_permission
+                        else if (shown) R.string.dynamic_island_subtitle
+                        else R.string.off,
                     ),
-                    trailing = { IosSwitch(checked = shown, onCheckedChange = toggle) },
-                    onClick = { toggle(!shown) },
+                    onClick = onDynamicIsland,
                 )
-                if (shown) {
-                    SettingsSubRow(
-                        title = stringResource(R.string.dynamic_island_in_app),
-                        checked = dynamicIslandInApp,
-                        onCheckedChange = AppSettings::setDynamicIslandInApp,
-                    )
-                    SettingsSubRow(
-                        title = stringResource(R.string.dynamic_island_below_bar),
-                        subtitle = stringResource(R.string.dynamic_island_below_bar_subtitle),
-                        checked = dynamicIslandBelowBar,
-                        onCheckedChange = AppSettings::setDynamicIslandBelowBar,
-                        titleMaxLines = 2,
-                        subtitleEndPadding = 12.dp,
-                    )
-                }
             }
             val reduceAnimationTitle = stringResource(R.string.reduce_animation)
             row(reduceAnimationTitle, "motion") {

@@ -31,7 +31,7 @@ internal class IslandSession {
     private var quietAllowance = 0L
     private var dismissed = false
 
-    fun update(playback: IslandPlayback, nowMs: Long): Boolean {
+    fun update(playback: IslandPlayback, nowMs: Long, pauseLingerMs: Long = PAUSE_LINGER_MS): Boolean {
         when {
             // Idle while still meant to be playing is a track being retried or
             // replaced (the service recovers failed streams that way), not an end.
@@ -45,7 +45,7 @@ internal class IslandSession {
                 quietSince = null
                 if (!dismissed) live = true
             }
-            else -> quiet(nowMs, PAUSE_LINGER_MS)
+            else -> quiet(nowMs, pauseLingerMs.coerceAtLeast(0L))
         }
         return live
     }

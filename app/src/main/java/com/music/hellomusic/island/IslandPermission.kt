@@ -39,6 +39,13 @@ object IslandPermission {
         if (!AppSettings.dynamicIslandOffered.value) _offer.value = true
     }
 
+    /** Offers "Display over other apps" on app launch when Dynamic Island is enabled but permission is missing. */
+    internal fun offerOnLaunch(context: Context) {
+        if (AppSettings.dynamicIsland.value && !refresh(context)) {
+            _offer.value = true
+        }
+    }
+
     fun accept(context: Context) {
         AppSettings.setDynamicIslandOffered()
         _offer.value = false

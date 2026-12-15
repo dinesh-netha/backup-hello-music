@@ -23,16 +23,29 @@ internal class IslandFlow {
     private var pace = 0f
 
     /** Moves on by [dt] seconds. True while the colours are still coasting to rest. */
-    fun step(dt: Float, sounding: Boolean, bass: Float): Boolean {
+    fun step(
+        dt: Float,
+        sounding: Boolean,
+        bass: Float,
+        enabled: Boolean = true,
+        speed: Float = 1f,
+        bassReact: Boolean = true,
+    ): Boolean {
+        if (!enabled) {
+            pace = 0f
+            swell = 0f
+            return false
+        }
         pace += ((if (sounding) 1f else 0f) - pace) * (1f - exp(-dt / COAST_SECONDS))
-        val push = if (sounding) bass.coerceIn(0f, 1f) else 0f
+        val push = if (sounding && bassReact) bass.coerceIn(0f, 1f) else 0f
         swell += (push - swell) * (1f - exp(-dt / (if (push > swell) RISE_SECONDS else FALL_SECONDS)))
         if (!sounding && pace < AT_REST) {
             pace = 0f
             swell = 0f
             return false
         }
-        phase += dt * pace * (DRIFT + PUSH * swell)
+        val effectiveSpeed = speed.coerceIn(0.25f, 2f)
+        phase += dt * pace * effectiveSpeed * (DRIFT + PUSH * swell)
         return !sounding
     }
 

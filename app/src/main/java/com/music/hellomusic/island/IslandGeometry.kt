@@ -32,9 +32,6 @@ internal data class IslandScreen(
  * the shadow, and for [compactWindow] a lip that reaches below the status bar.
  * The lip is what makes the island tappable: the status bar is a window above
  * every app overlay, so a tap on the camera itself goes to the status bar.
- *
- * Everything from [art] down is laid out inside the expanded body, measured
- * from its top left corner.
  */
 internal data class IslandLayout(
     val compact: IslandRect,
@@ -48,82 +45,156 @@ internal data class IslandLayout(
     val art: IslandRect,
     val text: IslandRect,
     val wave: IslandRect,
+    val lyric: IslandRect?,
     val progress: IslandRect,
     val previous: IslandRect,
     val play: IslandRect,
     val next: IslandRect,
+    val like: IslandRect?,
+    val shuffle: IslandRect?,
+    val repeat: IslandRect?,
 )
 
 internal object IslandGeometry {
 
-    fun layout(screen: IslandScreen, belowStatusBar: Boolean): IslandLayout {
+    fun layout(
+        screen: IslandScreen,
+        belowStatusBar: Boolean,
+        config: IslandConfig = IslandConfig(),
+    ): IslandLayout {
         val dp = screen.density
         val camera = screen.camera?.takeIf { !belowStatusBar && it.canHostIsland(screen) }
 
+        val lengthScale = config.pillLength.coerceIn(MIN_PILL_LENGTH, MAX_PILL_LENGTH)
+        val heightScale = config.pillHeight.coerceIn(MIN_PILL_HEIGHT, MAX_PILL_HEIGHT)
+        val widthScale = config.cardWidth.coerceIn(MIN_CARD_WIDTH_SCALE, MAX_CARD_WIDTH_SCALE)
+        val roundness = config.cornerRoundness.coerceIn(MIN_CORNER_ROUNDNESS, MAX_CORNER_ROUNDNESS)
+        val vOffsetPx = config.verticalOffsetDp.coerceIn(MIN_VERTICAL_OFFSET_DP, MAX_VERTICAL_OFFSET_DP) * dp
+
+        val clockBatteryReserve = CLOCK_BATTERY_RESERVE_DP * dp
+
         val compact = if (camera != null) {
-            // Centred on the lens, so the ring of black is even all round it. A
-            // cutout too near the top edge for that keeps a hair of screen above
-            // the pill and grows downwards instead.
-            var height = max(MIN_HEIGHT_DP * dp, camera.height + 2 * CAMERA_RING_DP * dp)
-            var top = camera.centerY - height / 2f
+            var height = max(MIN_HEIGHT_DP * dp * heightScale, camera.height + 2 * CAMERA_RING_DP * dp)
+            val maxHeight = max(height, screen.statusBarHeight + 12f * dp)
+            height = min(height, maxHeight)
+
             val edge = SCREEN_EDGE_DP * dp
-            if (top < edge) {
-                top = edge
+            val rawTop = camera.centerY - height / 2f + vOffsetPx
+            var top = max(edge, rawTop)
+            // Keep the camera covered inside the pill when wrapping around it.
+            if (top > camera.top - CAMERA_RING_DP * dp) {
+                top = max(edge, camera.top - CAMERA_RING_DP * dp)
+            }
+            if (top + height < camera.bottom + CAMERA_RING_DP * dp) {
                 height = max(height, camera.bottom + CAMERA_RING_DP * dp - top)
             }
-            val width = camera.width + 2 * sideWidth(height, dp)
+
+            val baseWing = sideWidth(height, dp)
+            val scaledWing = baseWing * lengthScale
+            val minPillWidth = camera.width + 2 * baseWing
+            // Limit width so pill never reaches clock or battery on either side.
+            val maxSymmetricHalf = max(
+                minPillWidth / 2f,
+                min(camera.centerX - clockBatteryReserve, screen.width - clockBatteryReserve - camera.centerX),
+            )
+            val width = (camera.width + 2 * scaledWing).coerceIn(minPillWidth, maxSymmetricHalf * 2f)
             IslandRect(camera.centerX - width / 2f, top, width, height)
         } else {
-            val height = MIN_HEIGHT_DP * dp
-            val width = FREE_GAP_DP * dp + 2 * sideWidth(height, dp)
-            IslandRect((screen.width - width) / 2f, screen.statusBarHeight + BELOW_BAR_GAP_DP * dp, width, height)
+            val height = (MIN_HEIGHT_DP * dp * heightScale).coerceIn(28f * dp, 44f * dp)
+            val baseWidth = FREE_GAP_DP * dp + 2 * sideWidth(height, dp)
+            val maxFreeWidth = max(baseWidth, screen.width - 2 * clockBatteryReserve)
+            val width = (baseWidth * lengthScale).coerceIn(baseWidth * 0.85f, maxFreeWidth)
+            val minTop = screen.statusBarHeight + 2f * dp
+            val top = max(minTop, screen.statusBarHeight + BELOW_BAR_GAP_DP * dp + vOffsetPx)
+            IslandRect((screen.width - width) / 2f, top, width, height)
         }
 
         val inset = COMPACT_INSET_DP * dp
-        val slot = compact.height - 2 * inset
-        val compactArt = IslandRect(inset + COMPACT_SIDE_DP * dp, inset, slot, slot)
+        val slot = (compact.height - 2 * inset).coerceAtLeast(12f * dp)
+        val sidePad = inset + COMPACT_SIDE_DP * dp
         val waveWidth = COMPACT_WAVE_WIDTH_DP * dp
-        val compactWave = IslandRect(
-            compact.width - inset - COMPACT_SIDE_DP * dp - (slot + waveWidth) / 2f,
-            inset,
-            waveWidth,
-            slot,
-        )
+
+        // Keep cover and waveform strictly clear of the camera cutout.
+        val maxLeftArtX = if (camera != null) {
+            max(sidePad, camera.left - compact.left - CAMERA_CLEARANCE_DP * dp - slot)
+        } else {
+            sidePad
+        }
+        val compactArt = IslandRect(min(sidePad, maxLeftArtX), inset, slot, slot)
+
+        val defaultWaveLeft = compact.width - inset - COMPACT_SIDE_DP * dp - (slot + waveWidth) / 2f
+        val minRightWaveX = if (camera != null) {
+            max(defaultWaveLeft, camera.right - compact.left + CAMERA_CLEARANCE_DP * dp)
+        } else {
+            defaultWaveLeft
+        }
+        val compactWaveLeft = min(compact.width - sidePad - waveWidth, minRightWaveX)
+        val compactWave = IslandRect(compactWaveLeft, inset, waveWidth, slot)
 
         // ---- expanded, measured from the body's own corner ----
         val pad = PADDING_DP * dp
-        val width = min(screen.width - 2 * SCREEN_MARGIN_DP * dp, MAX_WIDTH_DP * dp)
+        val maxCardWidth = screen.width - 2 * SCREEN_MARGIN_DP * dp
+        val minCardWidth = min(maxCardWidth, MIN_CARD_WIDTH_DP * dp)
+        val width = (min(maxCardWidth, MAX_WIDTH_DP * dp) * widthScale).coerceIn(minCardWidth, maxCardWidth)
         val artSize = ART_DP * dp
-        // The status bar is drawn over the card, clock and battery and all, so
-        // the card gives it the strip along its top and starts underneath.
         val contentTop = max(pad, screen.statusBarHeight + BAR_CLEARANCE_DP * dp - compact.top)
         val art = IslandRect(pad, contentTop, artSize, artSize)
         val waveW = WAVE_WIDTH_DP * dp
         val waveH = WAVE_HEIGHT_DP * dp
         val textLeft = art.right + TEXT_GAP_DP * dp
         val textHeight = TEXT_HEIGHT_DP * dp
-        // Phones whose camera hangs below their status bar are rare but real.
         val cameraBottom = camera?.let { it.bottom - compact.top + CAMERA_CLEARANCE_DP * dp } ?: 0f
         val textTop = max(art.centerY - textHeight / 2f, cameraBottom)
         val text = IslandRect(
             textLeft,
             textTop,
-            width - pad - waveW - TEXT_GAP_DP * dp - textLeft,
+            (width - pad - waveW - TEXT_GAP_DP * dp - textLeft).coerceAtLeast(80f * dp),
             textHeight,
         )
         val wave = IslandRect(width - pad - waveW, text.centerY - waveH / 2f, waveW, waveH)
 
-        val progressTop = max(art.bottom, text.bottom) + ROW_GAP_DP * dp
+        val lyric = if (config.showLyrics) {
+            val lyricTop = max(art.bottom, text.bottom) + LYRIC_TOP_GAP_DP * dp
+            IslandRect(pad, lyricTop, width - 2 * pad, LYRIC_HEIGHT_DP * dp)
+        } else {
+            null
+        }
+
+        val progressTop = (lyric?.bottom ?: max(art.bottom, text.bottom)) + ROW_GAP_DP * dp
         val progress = IslandRect(pad, progressTop, width - 2 * pad, PROGRESS_HEIGHT_DP * dp)
         val buttonTop = progress.bottom + BUTTON_GAP_DP * dp
         val button = BUTTON_DP * dp
         val play = IslandRect((width - button) / 2f, buttonTop, button, button)
         val spread = button + BUTTON_SPREAD_DP * dp
-        val height = play.bottom + BOTTOM_PADDING_DP * dp
+        val previous = play.offset(-spread, 0f)
+        val next = play.offset(spread, 0f)
 
-        // The card is centred on the screen, not on the lens: a lens a few
-        // pixels off centre would otherwise push one side off the edge.
+        val sideBtnSize = SECONDARY_BUTTON_DP * dp
+        val sideBtnTop = play.centerY - sideBtnSize / 2f
+        val like = if (config.showLike) {
+            IslandRect(pad, sideBtnTop, sideBtnSize, sideBtnSize)
+        } else {
+            null
+        }
+        val repeat = if (config.showRepeat) {
+            IslandRect(width - pad - sideBtnSize, sideBtnTop, sideBtnSize, sideBtnSize)
+        } else {
+            null
+        }
+        val shuffle = if (config.showShuffle) {
+            val x = if (repeat != null) {
+                repeat.left - sideBtnSize - SECONDARY_GAP_DP * dp
+            } else {
+                width - pad - sideBtnSize
+            }
+            IslandRect(x, sideBtnTop, sideBtnSize, sideBtnSize)
+        } else {
+            null
+        }
+
+        val height = play.bottom + BOTTOM_PADDING_DP * dp
         val expanded = IslandRect((screen.width - width) / 2f, compact.top, width, height)
+        val expandedRadius = (EXPANDED_RADIUS_DP * dp * roundness).coerceIn(14f * dp, min(width, height) / 2f)
 
         val margin = WINDOW_MARGIN_DP * dp
         val lip = if (compact.top < screen.statusBarHeight) screen.statusBarHeight + TOUCH_LIP_DP * dp else 0f
@@ -150,38 +221,31 @@ internal object IslandGeometry {
             compactWindow = compactWindow.snapped(),
             expandedWindow = expandedWindow.snapped(),
             aroundCamera = camera != null,
-            expandedRadius = EXPANDED_RADIUS_DP * dp,
+            expandedRadius = expandedRadius,
             compactArt = compactArt,
             compactWave = compactWave,
             art = art,
             text = text,
             wave = wave,
+            lyric = lyric,
             progress = progress,
-            previous = play.offset(-spread, 0f),
+            previous = previous,
             play = play,
-            next = play.offset(spread, 0f),
+            next = next,
+            like = like,
+            shuffle = shuffle,
+            repeat = repeat,
         )
     }
 
-    /**
-     * Whether a pill can be wrapped round this cutout: near enough the middle to
-     * look deliberate, and narrow enough to leave the clock and the battery
-     * somewhere to be. A corner camera or a full-width notch gets the island
-     * just below the status bar instead.
-     */
     private fun IslandRect.canHostIsland(screen: IslandScreen): Boolean =
         width > 0f && height > 0f &&
             abs(centerX - screen.width / 2f) <= screen.width * MAX_OFF_CENTRE &&
             width <= screen.width * MAX_CAMERA_WIDTH
 
-    /** One end of the pill: the picture or the waveform, with its breathing room. */
     private fun sideWidth(height: Float, dp: Float): Float =
         height - 2 * COMPACT_INSET_DP * dp + (COMPACT_INSET_DP + COMPACT_SIDE_DP + COMPACT_CENTRE_GAP_DP) * dp
 
-    /**
-     * Window bounds are whole pixels. Rounded outwards, so the body never loses
-     * an edge to its own window.
-     */
     private fun IslandRect.snapped(): IslandRect {
         val l = kotlin.math.floor(left)
         val t = kotlin.math.floor(top)
@@ -191,16 +255,16 @@ internal object IslandGeometry {
     private const val MIN_HEIGHT_DP = 32f
     private const val CAMERA_RING_DP = 4f
     private const val SCREEN_EDGE_DP = 3f
-    /** Past [WINDOW_MARGIN_DP], so no part of the window is under the bar. */
     private const val BELOW_BAR_GAP_DP = 6f
-    /** Stands in for the lens where the pill has none to make room for. */
     private const val FREE_GAP_DP = 26f
     private const val COMPACT_INSET_DP = 5f
     private const val COMPACT_SIDE_DP = 3f
     private const val COMPACT_CENTRE_GAP_DP = 8f
     private const val COMPACT_WAVE_WIDTH_DP = 20f
+    private const val CLOCK_BATTERY_RESERVE_DP = 76f
 
     private const val SCREEN_MARGIN_DP = 12f
+    private const val MIN_CARD_WIDTH_DP = 280f
     private const val MAX_WIDTH_DP = 392f
     private const val PADDING_DP = 18f
     private const val BAR_CLEARANCE_DP = 4f
@@ -210,21 +274,33 @@ internal object IslandGeometry {
     private const val CAMERA_CLEARANCE_DP = 3f
     private const val WAVE_WIDTH_DP = 28f
     private const val WAVE_HEIGHT_DP = 26f
+    private const val LYRIC_TOP_GAP_DP = 6f
+    private const val LYRIC_HEIGHT_DP = 18f
     private const val ROW_GAP_DP = 10f
     private const val PROGRESS_HEIGHT_DP = 24f
     private const val BUTTON_GAP_DP = 2f
     private const val BUTTON_DP = 52f
     private const val BUTTON_SPREAD_DP = 22f
+    private const val SECONDARY_BUTTON_DP = 30f
+    private const val SECONDARY_GAP_DP = 6f
     private const val BOTTOM_PADDING_DP = 10f
     private const val EXPANDED_RADIUS_DP = 40f
 
-    /** Room for the press bounce round the resting pill. */
     private const val WINDOW_MARGIN_DP = 5f
-    /** Room for the spring's overshoot and the shadow under the card. */
     private const val SHADOW_ROOM_DP = 26f
-    /** How far the resting window reaches below the status bar to catch a tap. */
     private const val TOUCH_LIP_DP = 18f
 
     private const val MAX_OFF_CENTRE = 0.12f
     private const val MAX_CAMERA_WIDTH = 0.42f
+
+    const val MIN_PILL_LENGTH = 0.75f
+    const val MAX_PILL_LENGTH = 1.35f
+    const val MIN_PILL_HEIGHT = 0.85f
+    const val MAX_PILL_HEIGHT = 1.25f
+    const val MIN_CARD_WIDTH_SCALE = 0.82f
+    const val MAX_CARD_WIDTH_SCALE = 1.05f
+    const val MIN_VERTICAL_OFFSET_DP = -8f
+    const val MAX_VERTICAL_OFFSET_DP = 24f
+    const val MIN_CORNER_ROUNDNESS = 0.5f
+    const val MAX_CORNER_ROUNDNESS = 1.35f
 }

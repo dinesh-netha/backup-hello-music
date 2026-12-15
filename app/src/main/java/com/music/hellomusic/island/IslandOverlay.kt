@@ -1,11 +1,15 @@
 package com.music.hellomusic.island
 
 import android.annotation.SuppressLint
+import android.app.Dialog
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.PixelFormat
 import android.graphics.RectF
+import android.graphics.drawable.ColorDrawable
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.view.Choreographer
@@ -15,14 +19,17 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewOutlineProvider
+import android.view.Window
 import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import com.music.hellomusic.R
+import com.music.hellomusic.data.settings.IslandCardStyle
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 
 /** What the island's buttons do, and the two numbers it has to ask for rather than be told. */
 internal interface IslandControls {
@@ -32,6 +39,9 @@ internal interface IslandControls {
     fun togglePlay()
     fun previous()
     fun next()
+    fun toggleLike()
+    fun toggleShuffle()
+    fun toggleRepeat()
     fun seekTo(positionMs: Long)
     fun openApp()
 
@@ -42,18 +52,10 @@ internal interface IslandControls {
 /**
  * The island's windows, its touch handling and its frame clock.
  *
- * ## Why two windows
- *
- * The resting pill's window is cut close around it. One window the size of the
- * open card would be simpler, but from Android 12 the system refuses touches to
- * whatever lies under another app's opaque window, even where that window is
- * empty and would let them through: the top of every app on the phone would go
- * dead. Resizing one window is no better, since its new position can reach the
- * screen a frame before its new contents do, and the pill jumps.
- *
- * So the card has a window of its own, added as it opens and removed once it
- * has closed back onto the pill. Both draw the same [IslandScene] in screen
- * coordinates, so neither handover can be seen.
+ * The resting pill's window is cut close around it (Android 12+ blocks touches
+ * under a larger overlay). The open card uses its own overlay [Dialog] window
+ * so `Window.setBackgroundBlurRadius` can be applied on Android 12+ for Clear glass
+ * without using `FLAG_BLUR_BEHIND`.
  */
 @SuppressLint("ViewConstructor", "ClickableViewAccessibility")
 internal class IslandOverlay(
@@ -67,21 +69,18 @@ internal class IslandOverlay(
     private val choreographer = Choreographer.getInstance()
 
     private var pill: PillView? = null
+    private var cardDialog: Dialog? = null
     private var card: CardView? = null
     private var layout: IslandLayout? = null
 
     private var open = false
     private var leaving = false
-    /** The app in front has hidden the status bar: a film, a game, the camera. */
     private var covered = false
+    private var lastAppliedBlurPx = -1
 
-    /** Fewer frames for the waveform, with the phone saving battery. */
     var powerSave = false
+    var onPositionTick: (() -> Unit)? = null
 
-    /**
-     * The screen is on and unlocked. Nothing is drawn otherwise, always-on
-     * display included: it counts as a lit screen, and would run the waveform all night.
-     */
     var awake = true
         set(value) {
             if (value == field) return
@@ -96,24 +95,27 @@ internal class IslandOverlay(
         }
 
     val isShowing: Boolean get() = pill != null && !leaving
-    /** Whether anybody can see the waveform move. */
     val isAnimatingWave: Boolean get() = isShowing && awake && !covered && scene.sounding && !scene.reduceMotion
 
-    /** Called when the answer to [isAnimatingWave] may have changed for a reason of the overlay's own. */
     var onVisibilityChanged: () -> Unit = {}
 
-    /** Puts the island up, or moves it if it is already there. False if Android won't have it. */
     fun show(next: IslandLayout): Boolean {
         val attached = pill
         if (attached != null) {
             leaving = false
             scene.show()
             if (next != layout) {
-                // Turned, folded or resized. Nothing sensible to animate between.
-                removeCard()
                 layout = next
                 scene.layout = next
                 runCatching { windows.updateViewLayout(attached, pillParams(next)) }
+                val activeCard = card
+                val activeDialog = cardDialog
+                if (activeCard != null && activeDialog != null) {
+                    activeCard.syncLayout(next)
+                    activeDialog.window?.let { win ->
+                        win.attributes = cardParams(next)
+                    }
+                }
             }
             wake()
             return true
@@ -122,7 +124,6 @@ internal class IslandOverlay(
         scene.layout = next
         scene.closeNow()
         val view = PillView(context)
-        // Throws if the permission went away between being checked and used.
         if (runCatching { windows.addView(view, pillParams(next)) }.isFailure) return false
         pill = view
         leaving = false
@@ -133,10 +134,8 @@ internal class IslandOverlay(
         return true
     }
 
-    /** Shrinks the island back into the camera and takes its windows down. */
     fun hide() {
         if (pill == null || leaving) return
-        // Nobody is looking, and it shouldn't be caught leaving when they next do.
         if (!awake) return release()
         leaving = true
         collapse()
@@ -157,7 +156,6 @@ internal class IslandOverlay(
         onVisibilityChanged()
     }
 
-    /** The scene has something new to draw. */
     fun wake() {
         if (ticking || pill == null || !awake) return
         ticking = true
@@ -165,13 +163,11 @@ internal class IslandOverlay(
         choreographer.postFrameCallback(frame)
     }
 
-    /** Re-reads the labels a screen reader speaks. */
     fun describe() {
         pill?.contentDescription = spokenSong
         card?.describe()
     }
 
-    /** The song as a screen reader should say it. Not called contentDescription, which every view here has its own of. */
     var spokenSong: String = ""
 
     // ---- frame clock ----
@@ -189,28 +185,62 @@ internal class IslandOverlay(
             if (opened != null) {
                 scene.positionMs = controls.positionMs
                 scene.durationMs = controls.durationMs
+                onPositionTick?.invoke()
             }
             val moving = scene.step(dt)
             if (leaving && scene.isGone) {
                 release()
                 return
             }
-            // The card has landed on the pill, so its window has nothing left to show.
             if (opened != null && !open && scene.isClosed) removeCard()
+            updateClearGlassBlur()
             view.invalidate()
             card?.refresh()
 
             val wait = when {
                 moving || scene.scrub != null -> 0L
                 !awake || covered -> return
-                // Colours moving across a whole card show every missed frame, and the
-                // card is only ever open for seconds.
                 card != null && isAnimatingWave && !powerSave -> 0L
                 isAnimatingWave || (card != null && scene.sounding) -> if (powerSave) SAVING_FRAME_MS else RESTING_FRAME_MS
                 else -> return
             }
             ticking = true
             if (wait == 0L) choreographer.postFrameCallback(this) else choreographer.postFrameCallbackDelayed(this, wait)
+        }
+    }
+
+    private fun updateClearGlassBlur() {
+        val win = cardDialog?.window ?: run {
+            scene.clearBlurActive = false
+            return
+        }
+        val canCrossBlur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            windows.isCrossWindowBlurEnabled &&
+            scene.config.cardStyle == IslandCardStyle.CLEAR_GLASS &&
+            open &&
+            scene.openness >= 0.99f
+
+        scene.clearBlurActive = canCrossBlur
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val targetPx = if (canCrossBlur) {
+                (scene.config.glassBlurDp * density).roundToInt().coerceIn(0, 64)
+            } else {
+                0
+            }
+            if (targetPx != lastAppliedBlurPx) {
+                lastAppliedBlurPx = targetPx
+                if (targetPx > 0) {
+                    val shape = GradientDrawable().apply {
+                        setColor(Color.TRANSPARENT)
+                        cornerRadius = scene.bodyRadius
+                    }
+                    win.setBackgroundDrawable(shape)
+                    win.setBackgroundBlurRadius(targetPx)
+                } else {
+                    win.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+                    win.setBackgroundBlurRadius(0)
+                }
+            }
         }
     }
 
@@ -223,8 +253,19 @@ internal class IslandOverlay(
         if (open || leaving || covered) return
         if (card == null) {
             val view = CardView(context, bounds)
-            if (runCatching { windows.addView(view, cardParams(bounds)) }.isFailure) return
+            val dialog = Dialog(context).apply {
+                requestWindowFeature(Window.FEATURE_NO_TITLE)
+                setContentView(view)
+                window?.let { win ->
+                    win.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+                    win.setDimAmount(0f)
+                    win.attributes = cardParams(bounds)
+                }
+            }
+            if (runCatching { dialog.show() }.isFailure) return
+            cardDialog = dialog
             card = view
+            lastAppliedBlurPx = -1
         }
         open = true
         scene.positionMs = controls.positionMs
@@ -239,6 +280,7 @@ internal class IslandOverlay(
         if (!open) return
         open = false
         scene.scrub = null
+        scene.clearBlurActive = false
         scene.close()
         wake()
     }
@@ -246,22 +288,27 @@ internal class IslandOverlay(
     private fun removeCard() {
         open = false
         scene.scrub = null
+        scene.clearBlurActive = false
         scene.closeNow()
-        card?.let { view -> runCatching { windows.removeViewImmediate(view) } }
+        cardDialog?.let { dlg -> runCatching { dlg.dismiss() } }
+        cardDialog = null
         card = null
+        lastAppliedBlurPx = -1
     }
 
-    /** Puts off closing. A listener exploring by touch is never hurried. */
     private fun touched() {
         val view = pill ?: return
         view.removeCallbacks(autoClose)
         if (!open || accessibility?.isTouchExplorationEnabled == true) return
+        val sec = scene.config.autoCloseSec
+        if (sec <= 0) return
+        val baseMs = sec * 1000
         val wait = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            accessibility?.getRecommendedTimeoutMillis(AUTO_CLOSE_MS, AccessibilityManager.FLAG_CONTENT_CONTROLS)
+            accessibility?.getRecommendedTimeoutMillis(baseMs, AccessibilityManager.FLAG_CONTENT_CONTROLS)
         } else {
             null
         }
-        view.postDelayed(autoClose, (wait ?: AUTO_CLOSE_MS).toLong())
+        view.postDelayed(autoClose, (wait ?: baseMs).toLong())
     }
 
     // ---- windows ----
@@ -277,13 +324,11 @@ internal class IslandOverlay(
             flags,
         PixelFormat.TRANSLUCENT,
     ).apply {
-        // Physical left: the camera doesn't move in a right-to-left language.
         @SuppressLint("RtlHardcoded")
         gravity = Gravity.TOP or Gravity.LEFT
         x = bounds.left.toInt()
         y = bounds.top.toInt()
         title = "Hello Music island"
-        // Allowed right up to, and around, the cutout and the status bar.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             fitInsetsTypes = 0
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
@@ -295,15 +340,11 @@ internal class IslandOverlay(
 
     private fun pillParams(layout: IslandLayout) = params(
         layout.compactWindow,
-        // Out of the way of a full-screen app, but still attached: the same
-        // window is what hears the status bar come back. Invisible as well as
-        // untouchable, or Android would hold back the touches beneath it.
         if (covered) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0,
     ).apply { if (covered) alpha = 0f }
 
     private fun cardParams(layout: IslandLayout) =
         params(layout.expandedWindow, WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH).apply {
-            // Only the card asks for the display's top rate, and only while it is open.
             preferredRefreshRate = fastestRefreshRate()
         }
 
@@ -334,6 +375,11 @@ internal class IslandOverlay(
         private var downY = 0f
         private var handled = false
         private var sawStatusBar = false
+        private var lastTapAt = 0L
+
+        private val singleTap = Runnable {
+            expand()
+        }
 
         private val longPress = Runnable {
             handled = true
@@ -343,7 +389,23 @@ internal class IslandOverlay(
 
         init {
             isClickable = true
-            setOnClickListener { expand() }
+            setOnClickListener {
+                if (!scene.config.doubleTap) {
+                    expand()
+                    return@setOnClickListener
+                }
+                val now = android.os.SystemClock.uptimeMillis()
+                if (now - lastTapAt <= DOUBLE_TAP_WINDOW_MS) {
+                    removeCallbacks(singleTap)
+                    lastTapAt = 0L
+                    performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    controls.togglePlay()
+                } else {
+                    lastTapAt = now
+                    removeCallbacks(singleTap)
+                    postDelayed(singleTap, DOUBLE_TAP_WINDOW_MS)
+                }
+            }
         }
 
         override fun onDraw(canvas: Canvas) {
@@ -369,6 +431,7 @@ internal class IslandOverlay(
                         controls.dismissed()
                     } else if (dy > PULL_DP * density && dy > abs(dx)) {
                         finish()
+                        removeCallbacks(singleTap)
                         expand()
                     }
                 }
@@ -393,10 +456,7 @@ internal class IslandOverlay(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 val visible = insets.isVisible(WindowInsets.Type.statusBars())
                 if (visible) sawStatusBar = true
-                // Believed only once it has been seen to come and go: a phone that
-                // doesn't report its bar to overlays reports it as never there.
                 val hidden = sawStatusBar && !visible
-                // Not from inside a layout pass, which is where this is called.
                 if (hidden != covered) post { if (isAttachedToWindow) setCovered(hidden) }
             }
             return super.onApplyWindowInsets(insets)
@@ -414,27 +474,23 @@ internal class IslandOverlay(
 
     // ---- the open card ----
 
-    /**
-     * The card's window. [picture] does all the drawing; on top of it sit plain,
-     * invisible views for the controls, so taps, click sounds, focus and screen
-     * readers work the way they do for any other button.
-     */
-    private inner class CardView(context: Context, private val bounds: IslandLayout) : FrameLayout(context) {
-        private val window = bounds.expandedWindow
+    private inner class CardView(context: Context, private var bounds: IslandLayout) : FrameLayout(context) {
+        private var window = bounds.expandedWindow
         private val slop = ViewConfiguration.get(context).scaledTouchSlop
         private var downX = 0f
         private var downY = 0f
+        private var swipeHandled = false
 
         private val picture = object : View(context) {
             override fun onDraw(canvas: Canvas) = scene.draw(canvas, window.left, window.top, pillOnly = false)
         }
-        private val previous = Target(0, bounds.previous) { controls.previous() }
-        private val play = Target(1, bounds.play) { controls.togglePlay() }
-        private val next = Target(2, bounds.next) { controls.next() }
-        private val song = Target(
-            null,
-            IslandRect(0f, 0f, bounds.text.right, bounds.progress.top),
-        ) {
+        private val previous = Target(0) { controls.previous() }
+        private val play = Target(1) { controls.togglePlay() }
+        private val next = Target(2) { controls.next() }
+        private val like = Target(3) { controls.toggleLike() }
+        private val shuffle = Target(4) { controls.toggleShuffle() }
+        private val repeat = Target(5) { controls.toggleRepeat() }
+        private val song = Target(null) {
             controls.openApp()
             collapse()
         }
@@ -457,50 +513,84 @@ internal class IslandOverlay(
                 }
             }
             addView(picture, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-            place(song, song.box)
-            place(previous, previous.box)
-            place(play, play.box)
-            place(next, next.box)
-            place(seek, bounds.progress)
+            addView(song)
+            addView(previous)
+            addView(play)
+            addView(next)
+            addView(like)
+            addView(shuffle)
+            addView(repeat)
+            addView(seek)
+            syncLayout(bounds)
             describe()
         }
 
-        private fun place(view: View, box: IslandRect) = addView(
-            view,
-            LayoutParams(box.width.toInt(), box.height.toInt(), Gravity.TOP or Gravity.LEFT).apply {
+        fun syncLayout(nextBounds: IslandLayout) {
+            bounds = nextBounds
+            window = nextBounds.expandedWindow
+            place(song, IslandRect(0f, 0f, nextBounds.text.right, nextBounds.progress.top))
+            place(previous, nextBounds.previous)
+            place(play, nextBounds.play)
+            place(next, nextBounds.next)
+            placeOptional(like, nextBounds.like)
+            placeOptional(shuffle, nextBounds.shuffle)
+            placeOptional(repeat, nextBounds.repeat)
+            place(seek, nextBounds.progress)
+        }
+
+        private fun placeOptional(view: View, box: IslandRect?) {
+            if (box == null) {
+                view.visibility = GONE
+            } else {
+                view.visibility = VISIBLE
+                place(view, box)
+            }
+        }
+
+        private fun place(view: View, box: IslandRect) {
+            view.layoutParams = LayoutParams(box.width.toInt().coerceAtLeast(1), box.height.toInt().coerceAtLeast(1), Gravity.TOP or Gravity.LEFT).apply {
                 leftMargin = (bounds.expanded.left - window.left + box.left).toInt()
                 topMargin = (bounds.expanded.top - window.top + box.top).toInt()
-            },
-        )
+            }
+        }
 
         fun describe() {
             song.contentDescription = spokenSong
             previous.contentDescription = context.getString(R.string.widget_previous)
             next.contentDescription = context.getString(R.string.widget_next)
             play.contentDescription = context.getString(if (scene.playing) R.string.widget_pause else R.string.widget_play)
+            like.contentDescription = context.getString(R.string.like)
+            shuffle.contentDescription = context.getString(R.string.shuffle)
+            repeat.contentDescription = context.getString(R.string.repeat)
             previous.isEnabled = scene.canPrevious
             next.isEnabled = scene.canNext
+            like.isEnabled = scene.canLike
             seek.contentDescription = context.getString(R.string.dynamic_island_position)
             seek.isEnabled = controls.canSeek
         }
 
         fun refresh() {
-            picture.elevation = SHADOW_DP * density * scene.openness
+            picture.elevation = if (scene.clearBlurActive) 0f else SHADOW_DP * density * scene.openness
             picture.invalidateOutline()
             picture.invalidate()
         }
 
-        /** A flick upwards anywhere on the card closes it, even if it began on a button. */
         override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = event.x
                     downY = event.y
+                    swipeHandled = false
                     touched()
                 }
-                MotionEvent.ACTION_MOVE -> if (flickedUp(event)) {
-                    collapse()
-                    return true
+                MotionEvent.ACTION_MOVE -> {
+                    if (flickedUp(event)) {
+                        collapse()
+                        return true
+                    }
+                    if (scene.config.swipeTrack && !swipeHandled && swipedHorizontally(event)) {
+                        return true
+                    }
                 }
                 MotionEvent.ACTION_UP -> touched()
             }
@@ -509,14 +599,24 @@ internal class IslandOverlay(
 
         override fun onTouchEvent(event: MotionEvent): Boolean {
             when (event.actionMasked) {
-                // A touch somewhere else on the screen, which the app there also gets.
                 MotionEvent.ACTION_OUTSIDE -> collapse()
-                MotionEvent.ACTION_MOVE -> if (flickedUp(event)) collapse()
+                MotionEvent.ACTION_MOVE -> {
+                    if (flickedUp(event)) {
+                        collapse()
+                    } else if (scene.config.swipeTrack && !swipeHandled && swipedHorizontally(event)) {
+                        swipeHandled = true
+                        val dx = event.x - downX
+                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        if (dx < 0f) controls.next() else controls.previous()
+                        touched()
+                    }
+                }
                 MotionEvent.ACTION_UP -> {
-                    // In the window but off the card: the sliver round its edge.
-                    val x = event.x + window.left
-                    val y = event.y + window.top
-                    if (!bounds.expanded.let { x in it.left..it.right && y in it.top..it.bottom }) collapse()
+                    if (!swipeHandled) {
+                        val x = event.x + window.left
+                        val y = event.y + window.top
+                        if (!bounds.expanded.let { x in it.left..it.right && y in it.top..it.bottom }) collapse()
+                    }
                 }
             }
             return true
@@ -527,10 +627,14 @@ internal class IslandOverlay(
             return up > maxOf(FLICK_DP * density, slop.toFloat()) && up > abs(event.x - downX)
         }
 
-        /** An invisible button over something [scene] draws. */
+        private fun swipedHorizontally(event: MotionEvent): Boolean {
+            val dx = abs(event.x - downX)
+            val dy = abs(event.y - downY)
+            return dx > maxOf(SWIPE_DP * density, slop * 2f) && dx > dy * 1.5f
+        }
+
         private inner class Target(
             private val index: Int?,
-            val box: IslandRect,
             onTap: () -> Unit,
         ) : View(context) {
             init {
@@ -553,7 +657,6 @@ internal class IslandOverlay(
             override fun getAccessibilityClassName(): CharSequence = "android.widget.Button"
         }
 
-        /** The progress bar's touch area: taller than the bar, and it follows the finger from the first touch. */
         private inner class SeekTarget : View(context) {
             private val span = RectF()
 
@@ -569,7 +672,6 @@ internal class IslandOverlay(
                     MotionEvent.ACTION_UP -> {
                         val target = (fraction(event.x) * scene.durationMs).toLong()
                         controls.seekTo(target)
-                        // Shown where it was let go until the player catches up.
                         scene.positionMs = target
                         scene.scrub = null
                     }
@@ -591,7 +693,7 @@ internal class IslandOverlay(
                 super.onInitializeAccessibilityNodeInfo(info)
                 val total = scene.durationMs
                 if (!isEnabled || total <= 0L) return
-                @Suppress("DEPRECATION") // the replacement constructor is API 30
+                @Suppress("DEPRECATION")
                 info.rangeInfo = AccessibilityNodeInfo.RangeInfo.obtain(
                     AccessibilityNodeInfo.RangeInfo.RANGE_TYPE_PERCENT,
                     0f, 100f, (controls.positionMs * 100f / total).coerceIn(0f, 100f),
@@ -615,23 +717,16 @@ internal class IslandOverlay(
 
     private companion object {
         const val FIRST_FRAME_SECONDS = 1f / 120f
-
-        /**
-         * The waveform on its own runs at about 30 frames a second: five small
-         * bars look no better at 120, and this one runs for as long as the music
-         * does. Anything that moves across the screen gets every frame.
-         */
         const val RESTING_FRAME_MS = 25L
         const val SAVING_FRAME_MS = 75L
-
-        const val AUTO_CLOSE_MS = 7_000
-        /** Shorter than the system's, which is tuned to keep long presses rare. Here it is half the point. */
+        const val DOUBLE_TAP_WINDOW_MS = 220L
         const val LONG_PRESS_MS = 280L
         const val SEEK_STEP_MS = 10_000L
 
         const val DISMISS_DP = 48f
         const val PULL_DP = 20f
         const val FLICK_DP = 28f
+        const val SWIPE_DP = 44f
         const val SHADOW_DP = 14f
     }
 }

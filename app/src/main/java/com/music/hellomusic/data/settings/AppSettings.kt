@@ -65,6 +65,28 @@ enum class OutputPcmMode(val label: String) {
     FLOAT_32("32-bit float"),
 }
 
+enum class IslandCardStyle {
+    ALBUM_COLOURS,
+    DARK_GLASS,
+    CLEAR_GLASS,
+    SOLID_BLACK,
+}
+
+enum class IslandOpeningStyle {
+    SMOOTH,
+    BOUNCY,
+}
+
+enum class IslandWaveColor {
+    ALBUM,
+    WHITE,
+}
+
+enum class IslandWaveStyle {
+    BARS,
+    DOTS,
+}
+
 /**
  * Which exclusive output, if any, a track is sent to unchanged. Declared in
  * the order the settings picker lists them; persisted by name, so the order
@@ -504,6 +526,35 @@ object AppSettings {
 
     /** Whether the listener has been asked about the island's permission. Asked once, ever. */
     val dynamicIslandOffered = MutableStateFlow(false)
+
+    // ---- Dynamic Island customisation ----
+    val dynamicIslandCardStyle = MutableStateFlow(IslandCardStyle.ALBUM_COLOURS)
+    val dynamicIslandGlassBlurDp = MutableStateFlow(DEFAULT_ISLAND_GLASS_BLUR_DP)
+    val dynamicIslandRefraction = MutableStateFlow(DEFAULT_ISLAND_REFRACTION)
+    val dynamicIslandBrightness = MutableStateFlow(DEFAULT_ISLAND_BRIGHTNESS)
+    val dynamicIslandColourStrength = MutableStateFlow(DEFAULT_ISLAND_COLOUR_STRENGTH)
+    val dynamicIslandCornerRoundness = MutableStateFlow(DEFAULT_ISLAND_CORNER_ROUNDNESS)
+    val dynamicIslandBgAnimation = MutableStateFlow(true)
+    val dynamicIslandBgSpeed = MutableStateFlow(1f)
+    val dynamicIslandBassReact = MutableStateFlow(true)
+    val dynamicIslandOpeningStyle = MutableStateFlow(IslandOpeningStyle.BOUNCY)
+    val dynamicIslandPillLength = MutableStateFlow(1f)
+    val dynamicIslandPillHeight = MutableStateFlow(1f)
+    val dynamicIslandCardWidth = MutableStateFlow(1f)
+    val dynamicIslandVerticalOffsetDp = MutableStateFlow(0f)
+    val dynamicIslandShowLike = MutableStateFlow(false)
+    val dynamicIslandShowShuffle = MutableStateFlow(false)
+    val dynamicIslandShowRepeat = MutableStateFlow(false)
+    val dynamicIslandShowLyrics = MutableStateFlow(false)
+    val dynamicIslandMarqueeTitle = MutableStateFlow(true)
+    val dynamicIslandWaveColor = MutableStateFlow(IslandWaveColor.ALBUM)
+    val dynamicIslandWaveStyle = MutableStateFlow(IslandWaveStyle.BARS)
+    val dynamicIslandDoubleTap = MutableStateFlow(true)
+    val dynamicIslandSwipeTrack = MutableStateFlow(true)
+    /** 0 = never auto-close; 3..15 = seconds before closing. */
+    val dynamicIslandAutoCloseSec = MutableStateFlow(DEFAULT_ISLAND_AUTO_CLOSE_SEC)
+    /** Minutes to linger after pause before hiding (0..15). */
+    val dynamicIslandPauseLingerMin = MutableStateFlow(DEFAULT_ISLAND_PAUSE_LINGER_MIN)
 
     /** Hides the volume slider on the main player, leaving the rest of the layout to reflow. */
     val hideVolumeBar = MutableStateFlow(false)
@@ -1140,6 +1191,48 @@ object AppSettings {
         dynamicIslandInApp.value = prefs.getBoolean(KEY_DYNAMIC_ISLAND_IN_APP, true)
         dynamicIslandBelowBar.value = prefs.getBoolean(KEY_DYNAMIC_ISLAND_BELOW_BAR, false)
         dynamicIslandOffered.value = prefs.getBoolean(KEY_DYNAMIC_ISLAND_OFFERED, false)
+        dynamicIslandCardStyle.value = enumByName(
+            prefs.getString(KEY_DYNAMIC_ISLAND_CARD_STYLE, null),
+            IslandCardStyle.ALBUM_COLOURS,
+        )
+        dynamicIslandGlassBlurDp.value = prefs.getFloat(KEY_DYNAMIC_ISLAND_GLASS_BLUR, DEFAULT_ISLAND_GLASS_BLUR_DP).coerceIn(0f, 24f)
+        dynamicIslandRefraction.value = prefs.getFloat(KEY_DYNAMIC_ISLAND_REFRACTION, DEFAULT_ISLAND_REFRACTION).coerceIn(0f, 1f)
+        dynamicIslandBrightness.value = prefs.getFloat(KEY_DYNAMIC_ISLAND_BRIGHTNESS, DEFAULT_ISLAND_BRIGHTNESS).coerceIn(0f, 1f)
+        dynamicIslandColourStrength.value = prefs.getFloat(KEY_DYNAMIC_ISLAND_COLOUR_STRENGTH, DEFAULT_ISLAND_COLOUR_STRENGTH).coerceIn(0f, 1.5f)
+        dynamicIslandCornerRoundness.value = prefs.getFloat(KEY_DYNAMIC_ISLAND_CORNER_ROUNDNESS, DEFAULT_ISLAND_CORNER_ROUNDNESS).coerceIn(0.5f, 1.35f)
+        dynamicIslandBgAnimation.value = prefs.getBoolean(KEY_DYNAMIC_ISLAND_BG_ANIMATION, true)
+        dynamicIslandBgSpeed.value = prefs.getFloat(KEY_DYNAMIC_ISLAND_BG_SPEED, 1f).coerceIn(0.25f, 2f)
+        dynamicIslandBassReact.value = prefs.getBoolean(KEY_DYNAMIC_ISLAND_BASS_REACT, true)
+        dynamicIslandOpeningStyle.value = enumByName(
+            prefs.getString(KEY_DYNAMIC_ISLAND_OPENING_STYLE, null),
+            IslandOpeningStyle.BOUNCY,
+        )
+        dynamicIslandPillLength.value = prefs.getFloat(KEY_DYNAMIC_ISLAND_PILL_LENGTH, 1f).coerceIn(0.75f, 1.35f)
+        dynamicIslandPillHeight.value = prefs.getFloat(KEY_DYNAMIC_ISLAND_PILL_HEIGHT, 1f).coerceIn(0.85f, 1.25f)
+        dynamicIslandCardWidth.value = prefs.getFloat(KEY_DYNAMIC_ISLAND_CARD_WIDTH, 1f).coerceIn(0.82f, 1.05f)
+        dynamicIslandVerticalOffsetDp.value = prefs.getFloat(KEY_DYNAMIC_ISLAND_VERTICAL_OFFSET, 0f).coerceIn(-8f, 24f)
+        dynamicIslandShowLike.value = prefs.getBoolean(KEY_DYNAMIC_ISLAND_SHOW_LIKE, false)
+        dynamicIslandShowShuffle.value = prefs.getBoolean(KEY_DYNAMIC_ISLAND_SHOW_SHUFFLE, false)
+        dynamicIslandShowRepeat.value = prefs.getBoolean(KEY_DYNAMIC_ISLAND_SHOW_REPEAT, false)
+        dynamicIslandShowLyrics.value = prefs.getBoolean(KEY_DYNAMIC_ISLAND_SHOW_LYRICS, false)
+        dynamicIslandMarqueeTitle.value = prefs.getBoolean(KEY_DYNAMIC_ISLAND_MARQUEE_TITLE, true)
+        dynamicIslandWaveColor.value = enumByName(
+            prefs.getString(KEY_DYNAMIC_ISLAND_WAVE_COLOR, null),
+            IslandWaveColor.ALBUM,
+        )
+        dynamicIslandWaveStyle.value = enumByName(
+            prefs.getString(KEY_DYNAMIC_ISLAND_WAVE_STYLE, null),
+            IslandWaveStyle.BARS,
+        )
+        dynamicIslandDoubleTap.value = prefs.getBoolean(KEY_DYNAMIC_ISLAND_DOUBLE_TAP, true)
+        dynamicIslandSwipeTrack.value = prefs.getBoolean(KEY_DYNAMIC_ISLAND_SWIPE_TRACK, true)
+        dynamicIslandAutoCloseSec.value = normalizeAutoCloseSec(
+            prefs.getInt(KEY_DYNAMIC_ISLAND_AUTO_CLOSE_SEC, DEFAULT_ISLAND_AUTO_CLOSE_SEC),
+        )
+        dynamicIslandPauseLingerMin.value = prefs.getInt(
+            KEY_DYNAMIC_ISLAND_PAUSE_LINGER_MIN,
+            DEFAULT_ISLAND_PAUSE_LINGER_MIN,
+        ).coerceIn(0, 15)
         hideVolumeBar.value = prefs.getBoolean(KEY_HIDE_VOLUME_BAR, false)
         hideStatusBarInPlayer.value = prefs.getBoolean(KEY_HIDE_STATUS_BAR_IN_PLAYER, false)
         hideSongStatus.value = prefs.getBoolean(KEY_HIDE_SONG_STATUS, false)
@@ -1613,6 +1706,179 @@ object AppSettings {
         dynamicIslandOffered.value = true
         prefs.edit().putBoolean(KEY_DYNAMIC_ISLAND_OFFERED, true).apply()
     }
+
+    fun setDynamicIslandCardStyle(value: IslandCardStyle) {
+        dynamicIslandCardStyle.value = value
+        prefs.edit().putString(KEY_DYNAMIC_ISLAND_CARD_STYLE, value.name).apply()
+    }
+
+    fun setDynamicIslandGlassBlurDp(value: Float) {
+        val clamped = value.coerceIn(0f, 24f)
+        dynamicIslandGlassBlurDp.value = clamped
+        prefs.edit().putFloat(KEY_DYNAMIC_ISLAND_GLASS_BLUR, clamped).apply()
+    }
+
+    fun setDynamicIslandRefraction(value: Float) {
+        val clamped = value.coerceIn(0f, 1f)
+        dynamicIslandRefraction.value = clamped
+        prefs.edit().putFloat(KEY_DYNAMIC_ISLAND_REFRACTION, clamped).apply()
+    }
+
+    fun setDynamicIslandBrightness(value: Float) {
+        val clamped = value.coerceIn(0f, 1f)
+        dynamicIslandBrightness.value = clamped
+        prefs.edit().putFloat(KEY_DYNAMIC_ISLAND_BRIGHTNESS, clamped).apply()
+    }
+
+    fun setDynamicIslandColourStrength(value: Float) {
+        val clamped = value.coerceIn(0f, 1.5f)
+        dynamicIslandColourStrength.value = clamped
+        prefs.edit().putFloat(KEY_DYNAMIC_ISLAND_COLOUR_STRENGTH, clamped).apply()
+    }
+
+    fun setDynamicIslandCornerRoundness(value: Float) {
+        val clamped = value.coerceIn(0.5f, 1.35f)
+        dynamicIslandCornerRoundness.value = clamped
+        prefs.edit().putFloat(KEY_DYNAMIC_ISLAND_CORNER_ROUNDNESS, clamped).apply()
+    }
+
+    fun setDynamicIslandBgAnimation(value: Boolean) {
+        dynamicIslandBgAnimation.value = value
+        prefs.edit().putBoolean(KEY_DYNAMIC_ISLAND_BG_ANIMATION, value).apply()
+    }
+
+    fun setDynamicIslandBgSpeed(value: Float) {
+        val clamped = value.coerceIn(0.25f, 2f)
+        dynamicIslandBgSpeed.value = clamped
+        prefs.edit().putFloat(KEY_DYNAMIC_ISLAND_BG_SPEED, clamped).apply()
+    }
+
+    fun setDynamicIslandBassReact(value: Boolean) {
+        dynamicIslandBassReact.value = value
+        prefs.edit().putBoolean(KEY_DYNAMIC_ISLAND_BASS_REACT, value).apply()
+    }
+
+    fun setDynamicIslandOpeningStyle(value: IslandOpeningStyle) {
+        dynamicIslandOpeningStyle.value = value
+        prefs.edit().putString(KEY_DYNAMIC_ISLAND_OPENING_STYLE, value.name).apply()
+    }
+
+    fun setDynamicIslandPillLength(value: Float) {
+        val clamped = value.coerceIn(0.75f, 1.35f)
+        dynamicIslandPillLength.value = clamped
+        prefs.edit().putFloat(KEY_DYNAMIC_ISLAND_PILL_LENGTH, clamped).apply()
+    }
+
+    fun setDynamicIslandPillHeight(value: Float) {
+        val clamped = value.coerceIn(0.85f, 1.25f)
+        dynamicIslandPillHeight.value = clamped
+        prefs.edit().putFloat(KEY_DYNAMIC_ISLAND_PILL_HEIGHT, clamped).apply()
+    }
+
+    fun setDynamicIslandCardWidth(value: Float) {
+        val clamped = value.coerceIn(0.82f, 1.05f)
+        dynamicIslandCardWidth.value = clamped
+        prefs.edit().putFloat(KEY_DYNAMIC_ISLAND_CARD_WIDTH, clamped).apply()
+    }
+
+    fun setDynamicIslandVerticalOffsetDp(value: Float) {
+        val clamped = value.coerceIn(-8f, 24f)
+        dynamicIslandVerticalOffsetDp.value = clamped
+        prefs.edit().putFloat(KEY_DYNAMIC_ISLAND_VERTICAL_OFFSET, clamped).apply()
+    }
+
+    fun setDynamicIslandShowLike(value: Boolean) {
+        dynamicIslandShowLike.value = value
+        prefs.edit().putBoolean(KEY_DYNAMIC_ISLAND_SHOW_LIKE, value).apply()
+    }
+
+    fun setDynamicIslandShowShuffle(value: Boolean) {
+        dynamicIslandShowShuffle.value = value
+        prefs.edit().putBoolean(KEY_DYNAMIC_ISLAND_SHOW_SHUFFLE, value).apply()
+    }
+
+    fun setDynamicIslandShowRepeat(value: Boolean) {
+        dynamicIslandShowRepeat.value = value
+        prefs.edit().putBoolean(KEY_DYNAMIC_ISLAND_SHOW_REPEAT, value).apply()
+    }
+
+    fun setDynamicIslandShowLyrics(value: Boolean) {
+        dynamicIslandShowLyrics.value = value
+        prefs.edit().putBoolean(KEY_DYNAMIC_ISLAND_SHOW_LYRICS, value).apply()
+    }
+
+    fun setDynamicIslandMarqueeTitle(value: Boolean) {
+        dynamicIslandMarqueeTitle.value = value
+        prefs.edit().putBoolean(KEY_DYNAMIC_ISLAND_MARQUEE_TITLE, value).apply()
+    }
+
+    fun setDynamicIslandWaveColor(value: IslandWaveColor) {
+        dynamicIslandWaveColor.value = value
+        prefs.edit().putString(KEY_DYNAMIC_ISLAND_WAVE_COLOR, value.name).apply()
+    }
+
+    fun setDynamicIslandWaveStyle(value: IslandWaveStyle) {
+        dynamicIslandWaveStyle.value = value
+        prefs.edit().putString(KEY_DYNAMIC_ISLAND_WAVE_STYLE, value.name).apply()
+    }
+
+    fun setDynamicIslandDoubleTap(value: Boolean) {
+        dynamicIslandDoubleTap.value = value
+        prefs.edit().putBoolean(KEY_DYNAMIC_ISLAND_DOUBLE_TAP, value).apply()
+    }
+
+    fun setDynamicIslandSwipeTrack(value: Boolean) {
+        dynamicIslandSwipeTrack.value = value
+        prefs.edit().putBoolean(KEY_DYNAMIC_ISLAND_SWIPE_TRACK, value).apply()
+    }
+
+    fun setDynamicIslandAutoCloseSec(value: Int) {
+        val normalized = normalizeAutoCloseSec(value)
+        dynamicIslandAutoCloseSec.value = normalized
+        prefs.edit().putInt(KEY_DYNAMIC_ISLAND_AUTO_CLOSE_SEC, normalized).apply()
+    }
+
+    fun setDynamicIslandPauseLingerMin(value: Int) {
+        val clamped = value.coerceIn(0, 15)
+        dynamicIslandPauseLingerMin.value = clamped
+        prefs.edit().putInt(KEY_DYNAMIC_ISLAND_PAUSE_LINGER_MIN, clamped).apply()
+    }
+
+    fun resetDynamicIslandDefaults() {
+        setDynamicIsland(true)
+        setDynamicIslandInApp(true)
+        setDynamicIslandBelowBar(false)
+        setDynamicIslandCardStyle(IslandCardStyle.ALBUM_COLOURS)
+        setDynamicIslandGlassBlurDp(DEFAULT_ISLAND_GLASS_BLUR_DP)
+        setDynamicIslandRefraction(DEFAULT_ISLAND_REFRACTION)
+        setDynamicIslandBrightness(DEFAULT_ISLAND_BRIGHTNESS)
+        setDynamicIslandColourStrength(DEFAULT_ISLAND_COLOUR_STRENGTH)
+        setDynamicIslandCornerRoundness(DEFAULT_ISLAND_CORNER_ROUNDNESS)
+        setDynamicIslandBgAnimation(true)
+        setDynamicIslandBgSpeed(1f)
+        setDynamicIslandBassReact(true)
+        setDynamicIslandOpeningStyle(IslandOpeningStyle.BOUNCY)
+        setDynamicIslandPillLength(1f)
+        setDynamicIslandPillHeight(1f)
+        setDynamicIslandCardWidth(1f)
+        setDynamicIslandVerticalOffsetDp(0f)
+        setDynamicIslandShowLike(false)
+        setDynamicIslandShowShuffle(false)
+        setDynamicIslandShowRepeat(false)
+        setDynamicIslandShowLyrics(false)
+        setDynamicIslandMarqueeTitle(true)
+        setDynamicIslandWaveColor(IslandWaveColor.ALBUM)
+        setDynamicIslandWaveStyle(IslandWaveStyle.BARS)
+        setDynamicIslandDoubleTap(true)
+        setDynamicIslandSwipeTrack(true)
+        setDynamicIslandAutoCloseSec(DEFAULT_ISLAND_AUTO_CLOSE_SEC)
+        setDynamicIslandPauseLingerMin(DEFAULT_ISLAND_PAUSE_LINGER_MIN)
+    }
+
+    private fun normalizeAutoCloseSec(value: Int): Int = if (value <= 0) 0 else value.coerceIn(3, 15)
+
+    private inline fun <reified T : Enum<T>> enumByName(name: String?, fallback: T): T =
+        if (name.isNullOrBlank()) fallback else enumValues<T>().firstOrNull { it.name == name } ?: fallback
 
     fun setHideVolumeBar(value: Boolean) {
         hideVolumeBar.value = value
@@ -2503,6 +2769,39 @@ object AppSettings {
     private const val KEY_DYNAMIC_ISLAND_IN_APP = "dynamic_island_in_app"
     private const val KEY_DYNAMIC_ISLAND_BELOW_BAR = "dynamic_island_below_bar"
     private const val KEY_DYNAMIC_ISLAND_OFFERED = "dynamic_island_offered"
+    private const val KEY_DYNAMIC_ISLAND_CARD_STYLE = "dynamic_island_card_style"
+    private const val KEY_DYNAMIC_ISLAND_GLASS_BLUR = "dynamic_island_glass_blur"
+    private const val KEY_DYNAMIC_ISLAND_REFRACTION = "dynamic_island_refraction"
+    private const val KEY_DYNAMIC_ISLAND_BRIGHTNESS = "dynamic_island_brightness"
+    private const val KEY_DYNAMIC_ISLAND_COLOUR_STRENGTH = "dynamic_island_colour_strength"
+    private const val KEY_DYNAMIC_ISLAND_CORNER_ROUNDNESS = "dynamic_island_corner_roundness"
+    private const val KEY_DYNAMIC_ISLAND_BG_ANIMATION = "dynamic_island_bg_animation"
+    private const val KEY_DYNAMIC_ISLAND_BG_SPEED = "dynamic_island_bg_speed"
+    private const val KEY_DYNAMIC_ISLAND_BASS_REACT = "dynamic_island_bass_react"
+    private const val KEY_DYNAMIC_ISLAND_OPENING_STYLE = "dynamic_island_opening_style"
+    private const val KEY_DYNAMIC_ISLAND_PILL_LENGTH = "dynamic_island_pill_length"
+    private const val KEY_DYNAMIC_ISLAND_PILL_HEIGHT = "dynamic_island_pill_height"
+    private const val KEY_DYNAMIC_ISLAND_CARD_WIDTH = "dynamic_island_card_width"
+    private const val KEY_DYNAMIC_ISLAND_VERTICAL_OFFSET = "dynamic_island_vertical_offset"
+    private const val KEY_DYNAMIC_ISLAND_SHOW_LIKE = "dynamic_island_show_like"
+    private const val KEY_DYNAMIC_ISLAND_SHOW_SHUFFLE = "dynamic_island_show_shuffle"
+    private const val KEY_DYNAMIC_ISLAND_SHOW_REPEAT = "dynamic_island_show_repeat"
+    private const val KEY_DYNAMIC_ISLAND_SHOW_LYRICS = "dynamic_island_show_lyrics"
+    private const val KEY_DYNAMIC_ISLAND_MARQUEE_TITLE = "dynamic_island_marquee_title"
+    private const val KEY_DYNAMIC_ISLAND_WAVE_COLOR = "dynamic_island_wave_color"
+    private const val KEY_DYNAMIC_ISLAND_WAVE_STYLE = "dynamic_island_wave_style"
+    private const val KEY_DYNAMIC_ISLAND_DOUBLE_TAP = "dynamic_island_double_tap"
+    private const val KEY_DYNAMIC_ISLAND_SWIPE_TRACK = "dynamic_island_swipe_track"
+    private const val KEY_DYNAMIC_ISLAND_AUTO_CLOSE_SEC = "dynamic_island_auto_close_sec"
+    private const val KEY_DYNAMIC_ISLAND_PAUSE_LINGER_MIN = "dynamic_island_pause_linger_min"
+
+    const val DEFAULT_ISLAND_GLASS_BLUR_DP = 8f
+    const val DEFAULT_ISLAND_REFRACTION = 0.5f
+    const val DEFAULT_ISLAND_BRIGHTNESS = 0.4f
+    const val DEFAULT_ISLAND_COLOUR_STRENGTH = 1f
+    const val DEFAULT_ISLAND_CORNER_ROUNDNESS = 1f
+    const val DEFAULT_ISLAND_AUTO_CLOSE_SEC = 7
+    const val DEFAULT_ISLAND_PAUSE_LINGER_MIN = 5
     private const val KEY_HIDE_VOLUME_BAR = "hide_volume_bar"
     private const val KEY_HIDE_STATUS_BAR_IN_PLAYER = "hide_status_bar_in_player"
     private const val KEY_HIDE_SONG_STATUS = "hide_song_status"
