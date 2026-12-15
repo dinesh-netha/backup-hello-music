@@ -2540,16 +2540,7 @@ fun NowPlayingScreen(
                                     // the sleeve: the cover in the bar has none.
                                     .graphicsLayer { alpha = if (panelOpen) 0f else dockFade() },
                                 bestPart = {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        BestPartPill(song, position, playerHaze, onSeek, overlayOpen = { overlayOpen.value })
-                                        if (!videoMode) {
-                                            Spacer(Modifier.height(6.dp))
-                                            OfficialVideoAndInfoBar(
-                                                song = song,
-                                                onOpenSongInfo = { showSongInfo = true },
-                                            )
-                                        }
-                                    }
+                                    BestPartPill(song, position, playerHaze, onSeek, overlayOpen = { overlayOpen.value })
                                 },
                             )
                         }
@@ -4087,16 +4078,7 @@ fun NowPlayingScreen(
                                         },
                                     // Under the stats, or in their place with them off.
                                     bestPart = {
-                                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                            BestPartPill(song, position, playerHaze, onSeek, overlayOpen = { overlayOpen.value })
-                                            if (!videoMode) {
-                                                Spacer(Modifier.height(6.dp))
-                                                OfficialVideoAndInfoBar(
-                                                    song = song,
-                                                    onOpenSongInfo = { showSongInfo = true },
-                                                )
-                                            }
-                                        }
+                                        BestPartPill(song, position, playerHaze, onSeek, overlayOpen = { overlayOpen.value })
                                     },
                                 )
                             }

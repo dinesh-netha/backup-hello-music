@@ -289,38 +289,20 @@ object MusicVideoEngine {
         refresh()
     }
 
-    /** Clears cached miss / broken mapping for the current song and retries verified official video discovery. */
+    /** Clears cached miss / broken mapping for the current song. */
     fun retryDiscovery() {
         val song = controller?.currentMediaItem?.toSong() ?: return
-        val prev = _officialVideo.value
         noPicture.remove(song.videoId)
-        prev.mediaVideoId?.let {
-            noPicture.remove(it)
-            streams.remove(it)
-        }
         YtMusicRepository.invalidateVideoVersion(song.videoId)
-        discoveryJob?.cancel()
-        _officialVideo.value = OfficialVideoUiState(
-            trackVideoId = song.videoId,
-            availability = OfficialVideoAvailability.DISCOVERING,
-            videoModeEnabled = false,
-        )
-        refresh()
-        discoveryJob = scope.launch { discoverOfficialVideo(song, forceRefresh = true) }
+        syncTrackDiscovery()
     }
 
-    /** Runs non-blocking verified official music video discovery on track transitions (strictly album-first for songs). */
+    /** Updates video state on track transitions; songs that already play as music videos keep working. */
     private fun syncTrackDiscovery() {
         val song = controller?.currentMediaItem?.toSong()
         if (song == null) {
             discoveryJob?.cancel()
             _officialVideo.value = OfficialVideoUiState()
-            refresh()
-            return
-        }
-
-        val current = _officialVideo.value
-        if (current.trackVideoId == song.videoId && current.availability != OfficialVideoAvailability.IDLE) {
             refresh()
             return
         }
@@ -338,54 +320,11 @@ object MusicVideoEngine {
             return
         }
 
-        val hasYouTubeId = song.localUri == null && Regex("[A-Za-z0-9_-]{11}").matches(song.videoId)
-        if (!hasYouTubeId) {
-            _officialVideo.value = OfficialVideoUiState(
-                trackVideoId = song.videoId,
-                availability = OfficialVideoAvailability.IDLE,
-                videoModeEnabled = false,
-            )
-            refresh()
-            return
-        }
-
-        // Regular audio song: ALWAYS stays in album artwork mode while discovering official video in background.
         _officialVideo.value = OfficialVideoUiState(
             trackVideoId = song.videoId,
-            availability = OfficialVideoAvailability.DISCOVERING,
+            availability = OfficialVideoAvailability.IDLE,
             videoModeEnabled = false,
         )
-        refresh()
-        discoveryJob = scope.launch { discoverOfficialVideo(song, forceRefresh = false) }
-    }
-
-    private suspend fun discoverOfficialVideo(song: Song, forceRefresh: Boolean) {
-        val verified = try {
-            withContext(Dispatchers.IO) { YtMusicRepository.resolveVideo(song, forceRefresh = forceRefresh) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            TrackLog.w(TAG, "video discovery failed: ${e.message}", about = song.videoId)
-            null
-        }
-        if (controller?.currentMediaItem?.mediaId != song.videoId) return
-        if (verified != null && verified.videoId !in noPicture) {
-            TrackLog.i(TAG, "video: verified official MV ${verified.videoId} (${verified.artist})", about = song.videoId)
-            _officialVideo.value = OfficialVideoUiState(
-                trackVideoId = song.videoId,
-                mediaVideoId = verified.videoId,
-                availability = OfficialVideoAvailability.AVAILABLE,
-                // Album artwork always stays default until the user taps Official Video.
-                videoModeEnabled = false,
-                channel = verified.artist.takeIf(String::isNotBlank),
-            )
-        } else {
-            _officialVideo.value = OfficialVideoUiState(
-                trackVideoId = song.videoId,
-                availability = OfficialVideoAvailability.UNAVAILABLE,
-                videoModeEnabled = false,
-            )
-        }
         refresh()
     }
 
