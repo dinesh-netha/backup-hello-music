@@ -60,6 +60,7 @@ internal class IslandOverlay(
     private val context: Context,
     private val scene: IslandScene,
     private val controls: IslandControls,
+    val windowType: Int = WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
 ) {
     private val windows = context.getSystemService(WindowManager::class.java)
     private val accessibility = context.getSystemService(AccessibilityManager::class.java)
@@ -269,10 +270,9 @@ internal class IslandOverlay(
     private fun params(bounds: IslandRect, flags: Int) = WindowManager.LayoutParams(
         bounds.width.toInt(),
         bounds.height.toInt(),
-        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        windowType,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
             WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
             flags,
         PixelFormat.TRANSLUCENT,
@@ -373,7 +373,15 @@ internal class IslandOverlay(
                     }
                 }
                 MotionEvent.ACTION_UP -> {
-                    val tap = !handled && hypot(event.rawX - downX, event.rawY - downY) <= slop * 2
+                    val dx = event.rawX - downX
+                    val dy = event.rawY - downY
+                    val pad = TAP_SLOP_DP * density
+                    val insideWindow = event.x >= -pad && event.x <= width + pad &&
+                        event.y >= -pad && event.y <= height + pad
+                    val tap = !handled && (
+                        hypot(dx, dy) <= maxOf(slop * 2f, TAP_TRAVEL_DP * density) ||
+                            (insideWindow && abs(dx) < DISMISS_DP * density * 0.75f)
+                        )
                     finish()
                     if (tap) performClick()
                 }
@@ -630,7 +638,9 @@ internal class IslandOverlay(
         const val SEEK_STEP_MS = 10_000L
 
         const val DISMISS_DP = 48f
-        const val PULL_DP = 20f
+        const val PULL_DP = 12f
+        const val TAP_TRAVEL_DP = 28f
+        const val TAP_SLOP_DP = 16f
         const val FLICK_DP = 28f
         const val SHADOW_DP = 14f
     }

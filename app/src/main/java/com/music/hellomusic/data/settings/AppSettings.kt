@@ -505,6 +505,9 @@ object AppSettings {
     /** Whether the listener has been asked about the island's permission. Asked once, ever. */
     val dynamicIslandOffered = MutableStateFlow(false)
 
+    /** Whether the listener has been offered direct camera-cutout touch via Accessibility. */
+    val dynamicIslandTouchOffered = MutableStateFlow(false)
+
     /** Hides the volume slider on the main player, leaving the rest of the layout to reflow. */
     val hideVolumeBar = MutableStateFlow(false)
 
@@ -1140,6 +1143,7 @@ object AppSettings {
         dynamicIslandInApp.value = prefs.getBoolean(KEY_DYNAMIC_ISLAND_IN_APP, true)
         dynamicIslandBelowBar.value = prefs.getBoolean(KEY_DYNAMIC_ISLAND_BELOW_BAR, false)
         dynamicIslandOffered.value = prefs.getBoolean(KEY_DYNAMIC_ISLAND_OFFERED, false)
+        dynamicIslandTouchOffered.value = prefs.getBoolean(KEY_DYNAMIC_ISLAND_TOUCH_OFFERED, false)
         hideVolumeBar.value = prefs.getBoolean(KEY_HIDE_VOLUME_BAR, false)
         hideStatusBarInPlayer.value = prefs.getBoolean(KEY_HIDE_STATUS_BAR_IN_PLAYER, false)
         hideSongStatus.value = prefs.getBoolean(KEY_HIDE_SONG_STATUS, false)
@@ -1612,6 +1616,11 @@ object AppSettings {
     fun setDynamicIslandOffered() {
         dynamicIslandOffered.value = true
         prefs.edit().putBoolean(KEY_DYNAMIC_ISLAND_OFFERED, true).apply()
+    }
+
+    fun setDynamicIslandTouchOffered() {
+        dynamicIslandTouchOffered.value = true
+        prefs.edit().putBoolean(KEY_DYNAMIC_ISLAND_TOUCH_OFFERED, true).apply()
     }
 
     fun setHideVolumeBar(value: Boolean) {
@@ -2503,6 +2512,7 @@ object AppSettings {
     private const val KEY_DYNAMIC_ISLAND_IN_APP = "dynamic_island_in_app"
     private const val KEY_DYNAMIC_ISLAND_BELOW_BAR = "dynamic_island_below_bar"
     private const val KEY_DYNAMIC_ISLAND_OFFERED = "dynamic_island_offered"
+    private const val KEY_DYNAMIC_ISLAND_TOUCH_OFFERED = "dynamic_island_touch_offered"
     private const val KEY_HIDE_VOLUME_BAR = "hide_volume_bar"
     private const val KEY_HIDE_STATUS_BAR_IN_PLAYER = "hide_status_bar_in_player"
     private const val KEY_HIDE_SONG_STATUS = "hide_song_status"
