@@ -34,16 +34,24 @@ internal object IslandDisplay {
     fun read(context: Context): IslandScreen {
         val windows = context.getSystemService(WindowManager::class.java)
         val density = context.resources.displayMetrics.density
+        val resBar = statusBarHeight(context)
+        val minFloor = (MIN_STATUS_BAR_DP * density).toInt()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val metrics = windows.maximumWindowMetrics
-            val insets = metrics.windowInsets
-            val bar = insets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top
+            val maxInsets = metrics.windowInsets
+            val curInsets = runCatching { windows.currentWindowMetrics.windowInsets }.getOrNull()
+            val cutout = maxInsets.displayCutout ?: curInsets?.displayCutout
+            val cam = cutout?.let(::camera)
+            val maxBar = maxInsets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top
+            val curBar = curInsets?.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars())?.top ?: 0
+            val camFloor = cam?.bottom?.let { kotlin.math.ceil(it).toInt() } ?: 0
+            val bar = maxOf(maxBar, curBar, resBar, cutout?.safeInsetTop ?: 0, minFloor, camFloor)
             return IslandScreen(
                 width = metrics.bounds.width(),
                 height = metrics.bounds.height(),
                 density = density,
                 statusBarHeight = bar,
-                camera = insets.displayCutout?.let(::camera),
+                camera = cam,
             )
         }
         @Suppress("DEPRECATION")
@@ -54,12 +62,14 @@ internal object IslandDisplay {
         // Android 9 knows about cutouts but only tells a window that is already
         // on screen, so the island sits below the status bar there.
         val cutout = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) display.cutout else null
+        val cam = cutout?.let(::camera)
+        val camFloor = cam?.bottom?.let { kotlin.math.ceil(it).toInt() } ?: 0
         return IslandScreen(
             width = size.widthPixels,
             height = size.heightPixels,
             density = density,
-            statusBarHeight = max(statusBarHeight(context), cutout?.safeInsetTop ?: 0),
-            camera = cutout?.let(::camera),
+            statusBarHeight = maxOf(resBar, cutout?.safeInsetTop ?: 0, minFloor, camFloor),
+            camera = cam,
         )
     }
 
@@ -105,4 +115,5 @@ internal object IslandDisplay {
 
     private const val SLACK_PX = 2
     private const val TALL = 1.15f
+    private const val MIN_STATUS_BAR_DP = 24f
 }

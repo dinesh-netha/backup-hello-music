@@ -85,7 +85,7 @@ class IslandGeometryTest {
     fun restingWindowReachesBelowTheStatusBarToBeTapped() {
         val screen = punchHole()
         val layout = IslandGeometry.layout(screen, belowStatusBar = false)
-        assertTrue(layout.compactWindow.bottom - screen.statusBarHeight >= 12f * screen.density)
+        assertTrue(layout.compactWindow.bottom - screen.statusBarHeight >= 22f * screen.density)
     }
 
     /** Anything bigger takes taps meant for the app underneath. */

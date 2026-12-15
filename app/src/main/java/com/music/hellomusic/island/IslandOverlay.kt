@@ -12,12 +12,16 @@ import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.view.Choreographer
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.Window
 import android.view.WindowInsets
@@ -67,10 +71,12 @@ internal class IslandOverlay(
     private val accessibility = context.getSystemService(AccessibilityManager::class.java)
     private val density = context.resources.displayMetrics.density
     private val choreographer = Choreographer.getInstance()
+    private val mainHandler = Handler(Looper.getMainLooper())
 
     private var pill: PillView? = null
     private var cardDialog: Dialog? = null
     private var card: CardView? = null
+    private var cardAttachedDirect = false
     private var layout: IslandLayout? = null
 
     private var open = false
@@ -80,6 +86,7 @@ internal class IslandOverlay(
 
     var powerSave = false
     var onPositionTick: (() -> Unit)? = null
+    var onStatusBarHeight: ((Int) -> Unit)? = null
 
     var awake = true
         set(value) {
@@ -109,11 +116,15 @@ internal class IslandOverlay(
                 scene.layout = next
                 runCatching { windows.updateViewLayout(attached, pillParams(next)) }
                 val activeCard = card
-                val activeDialog = cardDialog
-                if (activeCard != null && activeDialog != null) {
+                if (activeCard != null) {
                     activeCard.syncLayout(next)
-                    activeDialog.window?.let { win ->
-                        win.attributes = cardParams(next)
+                    val activeDialog = cardDialog
+                    if (activeDialog != null) {
+                        activeDialog.window?.let { win ->
+                            win.attributes = cardParams(next)
+                        }
+                    } else if (cardAttachedDirect) {
+                        runCatching { windows.updateViewLayout(activeCard, cardParams(next)) }
                     }
                 }
             }
@@ -146,9 +157,9 @@ internal class IslandOverlay(
     fun release() {
         choreographer.removeFrameCallback(frame)
         ticking = false
+        mainHandler.removeCallbacksAndMessages(null)
         removeCard()
         pill?.let { view ->
-            view.removeCallbacks(autoClose)
             runCatching { windows.removeViewImmediate(view) }
         }
         pill = null
@@ -253,17 +264,43 @@ internal class IslandOverlay(
         if (open || leaving || covered) return
         if (card == null) {
             val view = CardView(context, bounds)
-            val dialog = Dialog(context).apply {
-                requestWindowFeature(Window.FEATURE_NO_TITLE)
-                setContentView(view)
-                window?.let { win ->
-                    win.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
-                    win.setDimAmount(0f)
-                    win.attributes = cardParams(bounds)
+            val wantBlurDialog = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                windows.isCrossWindowBlurEnabled &&
+                scene.config.cardStyle == IslandCardStyle.CLEAR_GLASS
+            var shownInDialog = false
+            if (wantBlurDialog) {
+                val dialog = runCatching {
+                    Dialog(context, android.R.style.Theme_Translucent_NoTitleBar).apply {
+                        window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+                        setContentView(
+                            view,
+                            ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                            ),
+                        )
+                        window?.let { win ->
+                            win.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+                            win.setDimAmount(0f)
+                            win.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                            win.attributes = cardParams(bounds)
+                        }
+                    }
+                }.getOrNull()
+                if (dialog != null && runCatching { dialog.show() }.isSuccess) {
+                    cardDialog = dialog
+                    shownInDialog = true
+                } else {
+                    runCatching { dialog?.dismiss() }
+                    (view.parent as? ViewGroup)?.removeView(view)
                 }
             }
-            if (runCatching { dialog.show() }.isFailure) return
-            cardDialog = dialog
+            if (!shownInDialog) {
+                if (runCatching { windows.addView(view, cardParams(bounds)) }.isFailure) return
+                cardAttachedDirect = true
+            } else {
+                cardAttachedDirect = false
+            }
             card = view
             lastAppliedBlurPx = -1
         }
@@ -276,7 +313,7 @@ internal class IslandOverlay(
     }
 
     fun collapse() {
-        pill?.removeCallbacks(autoClose)
+        mainHandler.removeCallbacks(autoClose)
         if (!open) return
         open = false
         scene.scrub = null
@@ -286,19 +323,24 @@ internal class IslandOverlay(
     }
 
     private fun removeCard() {
+        mainHandler.removeCallbacks(autoClose)
         open = false
         scene.scrub = null
         scene.clearBlurActive = false
         scene.closeNow()
         cardDialog?.let { dlg -> runCatching { dlg.dismiss() } }
         cardDialog = null
+        if (cardAttachedDirect) {
+            card?.let { view -> runCatching { windows.removeViewImmediate(view) } }
+        }
+        cardAttachedDirect = false
         card = null
         lastAppliedBlurPx = -1
     }
 
     private fun touched() {
-        val view = pill ?: return
-        view.removeCallbacks(autoClose)
+        if (pill == null) return
+        mainHandler.removeCallbacks(autoClose)
         if (!open || accessibility?.isTouchExplorationEnabled == true) return
         val sec = scene.config.autoCloseSec
         if (sec <= 0) return
@@ -308,7 +350,7 @@ internal class IslandOverlay(
         } else {
             null
         }
-        view.postDelayed(autoClose, (wait ?: baseMs).toLong())
+        mainHandler.postDelayed(autoClose, (wait ?: baseMs).toLong())
     }
 
     // ---- windows ----
@@ -318,6 +360,7 @@ internal class IslandOverlay(
         bounds.height.toInt(),
         WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
             WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
             WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
@@ -394,16 +437,16 @@ internal class IslandOverlay(
                     expand()
                     return@setOnClickListener
                 }
-                val now = android.os.SystemClock.uptimeMillis()
+                val now = SystemClock.uptimeMillis()
                 if (now - lastTapAt <= DOUBLE_TAP_WINDOW_MS) {
-                    removeCallbacks(singleTap)
+                    mainHandler.removeCallbacks(singleTap)
                     lastTapAt = 0L
                     performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     controls.togglePlay()
                 } else {
                     lastTapAt = now
-                    removeCallbacks(singleTap)
-                    postDelayed(singleTap, DOUBLE_TAP_WINDOW_MS)
+                    mainHandler.removeCallbacks(singleTap)
+                    mainHandler.postDelayed(singleTap, DOUBLE_TAP_WINDOW_MS)
                 }
             }
         }
@@ -420,23 +463,31 @@ internal class IslandOverlay(
                     downY = event.rawY
                     handled = false
                     scene.setPressed(true)
-                    postDelayed(longPress, LONG_PRESS_MS)
+                    mainHandler.postDelayed(longPress, LONG_PRESS_MS)
                 }
                 MotionEvent.ACTION_MOVE -> if (!handled) {
                     val dx = event.rawX - downX
                     val dy = event.rawY - downY
-                    if (hypot(dx, dy) > slop) removeCallbacks(longPress)
+                    if (hypot(dx, dy) > slop) mainHandler.removeCallbacks(longPress)
                     if (abs(dx) > DISMISS_DP * density && abs(dx) > 2 * abs(dy)) {
                         finish()
                         controls.dismissed()
                     } else if (dy > PULL_DP * density && dy > abs(dx)) {
                         finish()
-                        removeCallbacks(singleTap)
+                        mainHandler.removeCallbacks(singleTap)
                         expand()
                     }
                 }
                 MotionEvent.ACTION_UP -> {
-                    val tap = !handled && hypot(event.rawX - downX, event.rawY - downY) <= slop * 2
+                    val dx = event.rawX - downX
+                    val dy = event.rawY - downY
+                    val pad = TAP_SLOP_DP * density
+                    val insideWindow = event.x >= -pad && event.x <= width + pad &&
+                        event.y >= -pad && event.y <= height + pad
+                    val tap = !handled && (
+                        hypot(dx, dy) <= maxOf(slop * 2f, TAP_TRAVEL_DP * density) ||
+                            (insideWindow && abs(dx) < DISMISS_DP * density * 0.75f)
+                        )
                     finish()
                     if (tap) performClick()
                 }
@@ -448,16 +499,22 @@ internal class IslandOverlay(
 
         private fun finish() {
             handled = true
-            removeCallbacks(longPress)
+            mainHandler.removeCallbacks(longPress)
             scene.setPressed(false)
         }
 
         override fun onApplyWindowInsets(insets: WindowInsets): WindowInsets {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val liveBar = insets.getInsetsIgnoringVisibility(WindowInsets.Type.statusBars()).top
+                if (liveBar > 0) mainHandler.post { onStatusBarHeight?.invoke(liveBar) }
                 val visible = insets.isVisible(WindowInsets.Type.statusBars())
                 if (visible) sawStatusBar = true
                 val hidden = sawStatusBar && !visible
                 if (hidden != covered) post { if (isAttachedToWindow) setCovered(hidden) }
+            } else {
+                @Suppress("DEPRECATION")
+                val liveBar = insets.systemWindowInsetTop
+                if (liveBar > 0) mainHandler.post { onStatusBarHeight?.invoke(liveBar) }
             }
             return super.onApplyWindowInsets(insets)
         }
@@ -719,12 +776,14 @@ internal class IslandOverlay(
         const val FIRST_FRAME_SECONDS = 1f / 120f
         const val RESTING_FRAME_MS = 25L
         const val SAVING_FRAME_MS = 75L
-        const val DOUBLE_TAP_WINDOW_MS = 220L
+        const val DOUBLE_TAP_WINDOW_MS = 180L
         const val LONG_PRESS_MS = 280L
         const val SEEK_STEP_MS = 10_000L
 
         const val DISMISS_DP = 48f
-        const val PULL_DP = 20f
+        const val PULL_DP = 10f
+        const val TAP_TRAVEL_DP = 28f
+        const val TAP_SLOP_DP = 16f
         const val FLICK_DP = 28f
         const val SWIPE_DP = 44f
         const val SHADOW_DP = 14f

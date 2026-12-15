@@ -358,6 +358,13 @@ internal class IslandController(
         val created = IslandOverlay(windowContext, made, this)
         created.onVisibilityChanged = ::listen
         created.onPositionTick = ::updateCurrentLyricLine
+        created.onStatusBarHeight = { liveBar ->
+            val current = screen
+            if (current != null && liveBar > current.statusBarHeight) {
+                screen = current.copy(statusBarHeight = liveBar)
+                refresh()
+            }
+        }
         overlay = created
         screen = runCatching { IslandDisplay.read(windowContext) }.getOrNull()
         shape = shape()

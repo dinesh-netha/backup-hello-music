@@ -252,7 +252,7 @@ internal object IslandGeometry {
         return IslandRect(l, t, kotlin.math.ceil(right) - l, kotlin.math.ceil(bottom) - t)
     }
 
-    private const val MIN_HEIGHT_DP = 32f
+    private const val MIN_HEIGHT_DP = 36f
     private const val CAMERA_RING_DP = 4f
     private const val SCREEN_EDGE_DP = 3f
     private const val BELOW_BAR_GAP_DP = 6f
@@ -288,7 +288,7 @@ internal object IslandGeometry {
 
     private const val WINDOW_MARGIN_DP = 5f
     private const val SHADOW_ROOM_DP = 26f
-    private const val TOUCH_LIP_DP = 18f
+    private const val TOUCH_LIP_DP = 24f
 
     private const val MAX_OFF_CENTRE = 0.12f
     private const val MAX_CAMERA_WIDTH = 0.42f
