@@ -13,9 +13,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
-import android.provider.Settings
 import android.view.Display
-import android.view.WindowManager
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.Lifecycle
@@ -150,14 +148,13 @@ internal class IslandController(
                 AppSettings.dynamicIsland,
                 AppSettings.dynamicIslandInApp,
                 AppSettings.dynamicIslandBelowBar,
-                IslandAccessibilityService.service,
                 combine(
                     AppSettings.liquidGlass,
                     AppSettings.glassPerformance,
                     AppSettings.reduceDynamicBlur,
                     AppSettings.reduceAnimation,
                 ) { _, _, _, _ -> },
-            ) { _, _, _, _, _ -> }.collect { refresh() }
+            ) { _, _, _, _ -> }.collect { refresh() }
         }
         refresh()
     }
@@ -174,7 +171,6 @@ internal class IslandController(
         main.removeCallbacksAndMessages(null)
         overlay?.release()
         overlay = null
-        overlayHost = null
         scene = null
         LevelMeter.wanted = false
     }
@@ -205,8 +201,7 @@ internal class IslandController(
         if (wanted && !allowed && appOpen) IslandPermission.offerOnce()
         if (!allowed || (appOpen && !AppSettings.dynamicIslandInApp.value)) return hide()
 
-        val a11yService = IslandAccessibilityService.service.value
-        val overlay = ready(a11yService) ?: return
+        val overlay = ready() ?: return
         val screen = screen ?: return
         if (screen.isPhoneOnItsSide()) return hide()
         val scene = scene ?: return
@@ -228,31 +223,7 @@ internal class IslandController(
         overlay.awake = isAwake()
         overlay.spokenSong = listOf(title, artist).filter(String::isNotBlank).joinToString(", ")
         overlay.describe()
-        val aboveBar = overlay.windowType == WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
-        val layout = IslandGeometry.layout(
-            screen = screen,
-            belowStatusBar = AppSettings.dynamicIslandBelowBar.value,
-            aboveStatusBar = aboveBar,
-        )
-        if (!overlay.show(layout)) {
-            // If TYPE_ACCESSIBILITY_OVERLAY was rejected by a modified ROM, fall back to TYPE_APPLICATION_OVERLAY.
-            if (aboveBar && Settings.canDrawOverlays(context)) {
-                val fallback = ready(a11yService = null, forceRecreate = true) ?: return
-                fallback.powerSave = overlay.powerSave
-                fallback.awake = overlay.awake
-                fallback.spokenSong = overlay.spokenSong
-                fallback.describe()
-                fallback.show(
-                    IslandGeometry.layout(
-                        screen = screen,
-                        belowStatusBar = AppSettings.dynamicIslandBelowBar.value,
-                        aboveStatusBar = false,
-                    ),
-                )
-            }
-        } else if (layout.aroundCamera && layout.compact.top < screen.statusBarHeight && !aboveBar && appOpen) {
-            IslandPermission.offerTouchOnce()
-        }
+        overlay.show(IslandGeometry.layout(screen, AppSettings.dynamicIslandBelowBar.value))
         listen()
     }
 
@@ -275,53 +246,28 @@ internal class IslandController(
         }
     }
 
-    /** The overlay, made the first time it is needed or rebuilt when switching to/from Accessibility overlay. */
-    private fun ready(
-        a11yService: IslandAccessibilityService?,
-        forceRecreate: Boolean = false,
-    ): IslandOverlay? {
-        val windowContext = this.windowContext
-            ?: runCatching { IslandDisplay.windowContext(context) }.getOrNull()
-            ?: return null
-        this.windowContext = windowContext
-
-        val desiredHost: Context = a11yService ?: windowContext
-        val desiredType = if (a11yService != null) {
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY
-        } else {
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        }
-
-        val current = overlay
-        if (!forceRecreate && current != null && overlayHost === desiredHost && current.windowType == desiredType) {
-            return current
-        }
-
-        current?.release()
-        overlay = null
-        overlayHost = null
-
+    /** The overlay, made the first time it is needed: a listener who leaves this off pays nothing for it. */
+    private fun ready(): IslandOverlay? {
+        overlay?.let { return it }
+        val windowContext = runCatching { IslandDisplay.windowContext(context) }.getOrNull() ?: return null
         val resources = context.resources
-        val made = scene ?: IslandScene(
+        val made = IslandScene(
             density = windowContext.resources.displayMetrics.density,
             fontScale = resources.configuration.fontScale,
             titleFace = runCatching { resources.getFont(R.font.sf_pro_display_semibold) }.getOrNull(),
             bodyFace = runCatching { resources.getFont(R.font.sf_pro_display_medium) }.getOrNull(),
-        ).also { scene = it }
-
-        val created = IslandOverlay(desiredHost, made, this, desiredType)
+        )
+        scene = made
+        val created = IslandOverlay(windowContext, made, this)
         created.onVisibilityChanged = ::listen
         overlay = created
-        overlayHost = desiredHost
-        if (screen == null) {
-            screen = runCatching { IslandDisplay.read(windowContext) }.getOrNull()
-            shape = shape()
-        }
+        screen = runCatching { IslandDisplay.read(windowContext) }.getOrNull()
+        shape = shape()
+        this.windowContext = windowContext
         return created
     }
 
     private var windowContext: Context? = null
-    private var overlayHost: Context? = null
 
     /** Which way up the phone is and how big its screen is, from what the process already knows. */
     private var shape: Triple<Int, Int, Int>? = null
@@ -342,7 +288,6 @@ internal class IslandController(
             // scene was built with is stale, so it is built again.
             overlay?.release()
             overlay = null
-            overlayHost = null
             scene = null
             artUrl = null
             artRetryAt = 0L

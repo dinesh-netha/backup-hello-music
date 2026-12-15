@@ -445,15 +445,6 @@
     <string name="dynamic_island_offer_message">Hello Music can show the playing song around your front camera while you use other apps. Android needs you to allow “Display over other apps” first.</string>
     <string name="dynamic_island_expand">Show controls</string>
     <string name="dynamic_island_position">Playback position</string>
-    <string name="dynamic_island_touch_service_description" translatable="false">Allows tapping the Dynamic Island directly over the front camera inside Android’s status bar. Hello Music receives no accessibility events and never reads your screen.</string>
-    <string name="dynamic_island_camera_touch" translatable="false">Direct tap around front camera</string>
-    <string name="dynamic_island_camera_touch_subtitle" translatable="false">Turn on in Accessibility so Android’s status bar doesn’t block taps on the pill. If greyed out, open App info → ⋮ → Allow restricted settings</string>
-    <string name="dynamic_island_camera_touch_active" translatable="false">Active — tapping anywhere on the pill opens the Dynamic Island</string>
-    <string name="dynamic_island_touch_offer_title" translatable="false">Allow tapping the Dynamic Island</string>
-    <string name="dynamic_island_touch_offer_message" translatable="false">Android’s status bar blocks taps over the front camera unless Hello Music’s Dynamic Island service is turned on in Accessibility. It only receives taps on the island and never reads your screen.\n\nIf Android shows “Restricted setting”, tap App info → ⋮ → Allow restricted settings first.</string>
-    <string name="dynamic_island_open_accessibility" translatable="false">Open Accessibility</string>
-    <string name="dynamic_island_unlock_restricted" translatable="false">Unlock Restricted Setting (App info)</string>
-    <string name="dynamic_island_use_below_bar" translatable="false">Place below status bar instead</string>
     <string name="hide_volume_bar">Hide volume bar</string>
     <string name="hide_volume_bar_subtitle">Removes the volume slider from the main player</string>
     <string name="hide_status_bar_in_player">Hide status bar in player</string>

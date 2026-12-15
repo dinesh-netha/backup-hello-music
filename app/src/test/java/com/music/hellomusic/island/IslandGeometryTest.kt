@@ -88,14 +88,6 @@ class IslandGeometryTest {
         assertTrue(layout.compactWindow.bottom - screen.statusBarHeight >= 12f * screen.density)
     }
 
-    /** Above the status bar (TYPE_ACCESSIBILITY_OVERLAY), the pill itself takes taps with no hanging lip. */
-    @Test
-    fun aboveStatusBarWindowNeedsNoTouchLipBelowPill() {
-        val screen = punchHole()
-        val layout = IslandGeometry.layout(screen, belowStatusBar = false, aboveStatusBar = true)
-        assertTrue(layout.compactWindow.bottom <= layout.compact.bottom + 6f * screen.density)
-    }
-
     /** Anything bigger takes taps meant for the app underneath. */
     @Test
     fun restingWindowStaysCloseToThePill() {

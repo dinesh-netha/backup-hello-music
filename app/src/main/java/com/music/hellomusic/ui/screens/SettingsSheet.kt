@@ -301,7 +301,6 @@ fun SettingsScreen(
     val dynamicIslandInApp by AppSettings.dynamicIslandInApp.collectAsStateWithLifecycle()
     val dynamicIslandBelowBar by AppSettings.dynamicIslandBelowBar.collectAsStateWithLifecycle()
     val islandAllowed by IslandPermission.granted.collectAsStateWithLifecycle()
-    val islandTouchAllowed by IslandPermission.touchGranted.collectAsStateWithLifecycle()
     // Now, and again on the way back from the system page that grants it.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { IslandPermission.refresh(context) }
     val hideVolumeBar by AppSettings.hideVolumeBar.collectAsStateWithLifecycle()
@@ -1165,22 +1164,6 @@ fun SettingsScreen(
                         checked = dynamicIslandInApp,
                         onCheckedChange = AppSettings::setDynamicIslandInApp,
                     )
-                    if (!dynamicIslandBelowBar) {
-                        SettingsSubRow(
-                            title = stringResource(R.string.dynamic_island_camera_touch),
-                            subtitle = stringResource(
-                                if (islandTouchAllowed) {
-                                    R.string.dynamic_island_camera_touch_active
-                                } else {
-                                    R.string.dynamic_island_camera_touch_subtitle
-                                },
-                            ),
-                            checked = islandTouchAllowed,
-                            onCheckedChange = { IslandPermission.requestTouch(context) },
-                            titleMaxLines = 2,
-                            subtitleEndPadding = 12.dp,
-                        )
-                    }
                     SettingsSubRow(
                         title = stringResource(R.string.dynamic_island_below_bar),
                         subtitle = stringResource(R.string.dynamic_island_below_bar_subtitle),

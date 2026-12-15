@@ -56,7 +56,7 @@ internal data class IslandLayout(
 
 internal object IslandGeometry {
 
-    fun layout(screen: IslandScreen, belowStatusBar: Boolean, aboveStatusBar: Boolean = false): IslandLayout {
+    fun layout(screen: IslandScreen, belowStatusBar: Boolean): IslandLayout {
         val dp = screen.density
         val camera = screen.camera?.takeIf { !belowStatusBar && it.canHostIsland(screen) }
 
@@ -126,11 +126,7 @@ internal object IslandGeometry {
         val expanded = IslandRect((screen.width - width) / 2f, compact.top, width, height)
 
         val margin = WINDOW_MARGIN_DP * dp
-        val lip = if (!aboveStatusBar && compact.top < screen.statusBarHeight) {
-            screen.statusBarHeight + TOUCH_LIP_DP * dp
-        } else {
-            0f
-        }
+        val lip = if (compact.top < screen.statusBarHeight) screen.statusBarHeight + TOUCH_LIP_DP * dp else 0f
         val compactTop = max(0f, compact.top - margin)
         val compactWindow = IslandRect(
             compact.left - margin,
@@ -227,7 +223,7 @@ internal object IslandGeometry {
     /** Room for the spring's overshoot and the shadow under the card. */
     private const val SHADOW_ROOM_DP = 26f
     /** How far the resting window reaches below the status bar to catch a tap. */
-    private const val TOUCH_LIP_DP = 22f
+    private const val TOUCH_LIP_DP = 18f
 
     private const val MAX_OFF_CENTRE = 0.12f
     private const val MAX_CAMERA_WIDTH = 0.42f
