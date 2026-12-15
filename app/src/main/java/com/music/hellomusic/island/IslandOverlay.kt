@@ -203,6 +203,9 @@ internal class IslandOverlay(
             val wait = when {
                 moving || scene.scrub != null -> 0L
                 !awake || covered -> return
+                // Colours moving across a whole card show every missed frame, and the
+                // card is only ever open for seconds.
+                card != null && isAnimatingWave && !powerSave -> 0L
                 isAnimatingWave || (card != null && scene.sounding) -> if (powerSave) SAVING_FRAME_MS else RESTING_FRAME_MS
                 else -> return
             }

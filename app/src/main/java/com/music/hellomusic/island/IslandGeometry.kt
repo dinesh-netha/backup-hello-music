@@ -223,7 +223,7 @@ internal object IslandGeometry {
     /** Room for the spring's overshoot and the shadow under the card. */
     private const val SHADOW_ROOM_DP = 26f
     /** How far the resting window reaches below the status bar to catch a tap. */
-    private const val TOUCH_LIP_DP = 14f
+    private const val TOUCH_LIP_DP = 18f
 
     private const val MAX_OFF_CENTRE = 0.12f
     private const val MAX_CAMERA_WIDTH = 0.42f

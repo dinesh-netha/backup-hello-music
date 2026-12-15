@@ -31,7 +31,8 @@ import kotlin.math.sin
  * Opening is not a cross-fade between two layouts. The body is one rounded
  * rectangle on two springs, sideways slightly ahead of downwards, and the cover
  * and the waveform are carried from their places in the pill to their places on
- * the card. Everything is drawn straight to a hardware canvas, so a frame costs
+ * the card, whose colours then flow with the music ([IslandFlow]).
+ * Everything is drawn straight to a hardware canvas, so a frame costs
  * a handful of GPU primitives and allocates nothing.
  */
 internal class IslandScene(
@@ -72,6 +73,7 @@ internal class IslandScene(
     private var art: IslandArt? = null
     private var previousArt: IslandArt? = null
     private var artBlend = 1f
+    private var colourBlend = 1f
 
     // ---- how it is moving ----
 
@@ -84,6 +86,7 @@ internal class IslandScene(
     private val buttonPress = Array(3) { IslandSpring(stiffness = 800f, dampingRatio = 0.6f) }
     private val bars = FloatArray(LevelMeter.BANDS)
     private val heard = FloatArray(LevelMeter.BANDS)
+    private val flow = IslandFlow()
     private var seconds = 0f
 
     /** The body of the open or opening card, in screen pixels. Valid after [draw]. */
@@ -108,6 +111,7 @@ internal class IslandScene(
         previousArt = art
         art = next
         artBlend = if (reduceMotion || appear.value == 0f) 1f else 0f
+        colourBlend = artBlend
     }
 
     fun show() = move(appear, 1f)
@@ -162,10 +166,18 @@ internal class IslandScene(
         for (spring in buttonPress) moving = spring.step(dt) or moving
         if (artBlend < 1f) {
             artBlend = min(1f, artBlend + dt / ART_FADE_SECONDS)
-            if (artBlend == 1f) previousArt = null
             moving = true
         }
-        return stepBars(dt) or moving
+        // The card takes on the next song's colours more slowly than its picture,
+        // so they wash over it instead of switching.
+        if (colourBlend < 1f) {
+            colourBlend = min(1f, colourBlend + dt / COLOUR_FADE_SECONDS)
+            if (colourBlend == 1f) previousArt = null
+            moving = true
+        }
+        moving = stepBars(dt) or moving
+        if (isClosed) flow.rewindIfLong() else if (!reduceMotion) moving = flow.step(dt, sounding, bars[BASS_BAR]) or moving
+        return moving
     }
 
     /**
@@ -309,15 +321,15 @@ internal class IslandScene(
     ) {
         val current = art
         val old = previousArt
-        if (old != null && artBlend < 1f) {
+        if (old != null && colourBlend < 1f) {
             drawBackdrop(canvas, old, left, top, width, height, radius, strength)
-        } else if (current == null || artBlend < 1f) {
+        } else if (current == null || colourBlend < 1f) {
             rect.set(left, top, left + width, top + height)
             fill.color = PLAIN_CARD
             fill.alpha = alpha(strength)
             canvas.drawRoundRect(rect, radius, radius, fill)
         }
-        if (current != null) drawBackdrop(canvas, current, left, top, width, height, radius, strength * artBlend)
+        if (current != null) drawBackdrop(canvas, current, left, top, width, height, radius, strength * ramp(0f, 1f, colourBlend))
         if (glass && lens != null && current != null) return
 
         // Where the lens can't run, a highlight along the top and the rim still
@@ -345,18 +357,40 @@ internal class IslandScene(
         canvas: Canvas, art: IslandArt, left: Float, top: Float, width: Float, height: Float, radius: Float, strength: Float,
     ) {
         val shader = shaders.backdrop(art)
-        matrix.setScale(width / art.backdrop.width, height / art.backdrop.height)
-        matrix.postTranslate(left, top)
-        shader.setLocalMatrix(matrix)
         rect.set(left, top, left + width, top + height)
-        picture.shader = if (glass && lens != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            lens.shaderFor(rect, radius, density, shader)
+        if (glass && lens != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            matrix.setScale(width / art.backdrop.width, height / art.backdrop.height)
+            matrix.postTranslate(left, top)
+            shader.setLocalMatrix(matrix)
+            picture.shader = lens.shaderFor(rect, radius, density, flow, shader)
+            picture.alpha = alpha(strength)
+            canvas.drawRoundRect(rect, radius, radius, picture)
         } else {
-            shader
+            // The same idea without a shader: the picture turning slowly one way,
+            // and a fainter copy of it turning the other way on top.
+            stir(shader, art.backdrop, turn = flow.phase * 14f, reach = 0.18f, zoom = 1f)
+            picture.alpha = alpha(strength)
+            picture.shader = shader
+            canvas.drawRoundRect(rect, radius, radius, picture)
+            stir(shader, art.backdrop, turn = 160f - flow.phase * 19f, reach = -0.22f, zoom = 1.25f)
+            picture.alpha = alpha(strength * 0.5f)
+            picture.shader = shader
+            canvas.drawRoundRect(rect, radius, radius, picture)
         }
-        picture.alpha = alpha(strength)
-        canvas.drawRoundRect(rect, radius, radius, picture)
         picture.shader = null
+    }
+
+    /** Lays [bitmap] over [rect], turned by [turn] degrees and wandering about its middle. */
+    private fun stir(shader: BitmapShader, bitmap: Bitmap, turn: Float, reach: Float, zoom: Float) {
+        val zoomed = zoom * (1f + 0.05f * flow.swell)
+        matrix.setTranslate(-bitmap.width / 2f, -bitmap.height / 2f)
+        matrix.postScale(zoomed * rect.width() / bitmap.width, zoomed * rect.width() / bitmap.height)
+        matrix.postRotate(turn)
+        matrix.postTranslate(
+            rect.centerX() + rect.width() * reach * sin(flow.phase * 0.8f),
+            rect.centerY() + rect.height() * reach * 1.6f * sin(flow.phase * 0.6f + 1.2f),
+        )
+        shader.setLocalMatrix(matrix)
     }
 
     private fun drawArt(
@@ -542,12 +576,13 @@ internal class IslandScene(
         private var covers = arrayOfNulls<Pair<IslandArt, BitmapShader>>(2)
         private var backdrops = arrayOfNulls<Pair<IslandArt, BitmapShader>>(2)
 
-        fun cover(art: IslandArt) = find(covers, art) { smooth(it.cover) }
+        fun cover(art: IslandArt) = find(covers, art) { smooth(it.cover, Shader.TileMode.CLAMP) }
 
-        fun backdrop(art: IslandArt) = find(backdrops, art) { smooth(it.backdrop) }
+        // Mirrored, so colours drifting off one edge come back rather than smear.
+        fun backdrop(art: IslandArt) = find(backdrops, art) { smooth(it.backdrop, Shader.TileMode.MIRROR) }
 
-        private fun smooth(bitmap: Bitmap) =
-            BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+        private fun smooth(bitmap: Bitmap, edge: Shader.TileMode) =
+            BitmapShader(bitmap, edge, edge).apply {
                 // Inside the lens the paint's own filter flag isn't consulted, and
                 // the backdrop's few dozen pixels would be drawn as squares.
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -588,11 +623,13 @@ internal class IslandScene(
         const val MAX_FONT_SCALE = 1.15f
 
         const val ART_FADE_SECONDS = 0.28f
+        const val COLOUR_FADE_SECONDS = 0.9f
         const val ATTACK_SECONDS = 0.035f
         const val RELEASE_SECONDS = 0.16f
 
         /** Bass in the middle, treble at the ends, so the shape swells from its centre. */
         val BAND_OF_BAR = intArrayOf(3, 1, 0, 2, 4)
+        const val BASS_BAR = 2
         val STILL_BARS = floatArrayOf(0.35f, 0.65f, 0.9f, 0.55f, 0.3f)
 
         val PLAY = path { moveTo(8.4f, 6.4f); lineTo(8.4f, 17.6f); lineTo(17.6f, 12f); close() }
