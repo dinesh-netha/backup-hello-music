@@ -129,6 +129,9 @@ class PrecisionAudioSink(
      */
     private var streaming = false
 
+    /** Whether the last block was handed to [LevelMeter], so it can be told when a new run begins. */
+    private var metering = false
+
     /**
      * End of the last block the DSP chain processed, in the renderer's
      * timebase — the same one [getCurrentPositionUs] answers in, so the gap
@@ -422,6 +425,7 @@ class PrecisionAudioSink(
             outputByteBuffer.flip()
 
             val blockTimeUs = advanceTimestamp(presentationTimeUs, framesEmittedForInput)
+            meter(decodedFrames, blockTimeUs)
             if (blockTimeUs != C.TIME_UNSET && configuredSampleRate > 0) {
                 processedEndUs = blockTimeUs + Util.sampleCountToDurationUs(decodedFrames.toLong(), configuredSampleRate)
             }
@@ -466,6 +470,27 @@ class PrecisionAudioSink(
         return !inputBuffer.hasRemaining() && !outputByteBuffer.hasRemaining()
     }
 
+    /**
+     * Lets [LevelMeter] hear the block just processed, if anything is watching
+     * it and this is the sink being listened to. Reads the samples only.
+     */
+    private fun meter(frames: Int, blockUs: Long) {
+        val wanted = LevelMeter.wanted && blockUs != C.TIME_UNSET && configuredSampleRate > 0 && isAudible()
+        if (wanted) {
+            // A fresh start, or this sink taking over from the other one, whose
+            // levels were filed against a different clock.
+            if (!metering) LevelMeter.flush()
+            LevelMeter.measure(audioBlock.samples, frames, audioBlock.channelCount, configuredSampleRate, blockUs)
+        }
+        metering = wanted
+    }
+
+    /** What was queued is gone, and with it every level measured off it. */
+    private fun stopMetering() {
+        if (metering) LevelMeter.flush()
+        metering = false
+    }
+
     /** [presentationTimeUs] moved on by [frames], or left alone when the rate is unknown. */
     private fun advanceTimestamp(presentationTimeUs: Long, frames: Long): Long {
         if (frames <= 0L || configuredSampleRate <= 0 || presentationTimeUs == C.TIME_UNSET) {
@@ -500,6 +525,7 @@ class PrecisionAudioSink(
         // The delegate counts any silence the loop mix inserted, and none of the
         // frames it dropped; the player is told the track's own position.
         val position = delegatePosition - delegateOffsetUs
+        if (metering) LevelMeter.clock(position)
         val processed = processedEndUs
         if (processed != C.TIME_UNSET) {
             dspChain.transition.leadUs = (processed - position).coerceAtLeast(0L)
@@ -594,6 +620,7 @@ class PrecisionAudioSink(
             PcmBoundary.encode(sourceBlock = audioBlock, encoding = outEncoding, outputBuffer = outputByteBuffer)
             outputByteBuffer.flip()
             val blockUs = loopNextUs
+            meter(frames, blockUs)
             loopNextUs += Util.sampleCountToDurationUs(frames.toLong(), configuredSampleRate)
             processedEndUs = loopNextUs
             pendingPresentationTimeUs = blockUs
@@ -661,6 +688,7 @@ class PrecisionAudioSink(
         dspChain.transition.leadUs = 0L
         loopInterrupted()
         streaming = false
+        stopMetering()
         outputByteBuffer.clear()
         outputByteBuffer.flip()
         audioBlock.clear()
@@ -679,6 +707,7 @@ class PrecisionAudioSink(
         dspChain.transition.leadUs = 0L
         loopInterrupted()
         streaming = false
+        stopMetering()
         processCounter = 0L
         outputByteBuffer.clear()
         outputByteBuffer.flip()

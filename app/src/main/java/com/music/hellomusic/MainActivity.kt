@@ -163,6 +163,7 @@ import com.music.hellomusic.data.scrobbling.LastFM
 import com.music.hellomusic.data.settings.AppSettings
 import com.music.hellomusic.data.settings.BitPerfectMode
 import com.music.hellomusic.ui.AddonBlockedAlert
+import com.music.hellomusic.ui.IslandPermissionAlert
 import com.music.hellomusic.data.settings.LibrarySort
 import com.music.hellomusic.data.settings.ThemeMode
 import com.music.hellomusic.ui.components.AccountProfileSelector
@@ -6297,6 +6298,8 @@ private fun HelloMusicApp(
                 onDismiss = { confirmFixedVolume = false },
             )
         }
+
+        IslandPermissionAlert(hazeState)
 
         // Over the page and its frosted bars, under nothing but the alerts.
         DacVolumeHud(hazeState)

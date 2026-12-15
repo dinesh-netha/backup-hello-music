@@ -435,6 +435,16 @@
     <string name="dont_repeat_songs">Don’t repeat songs in current session</string>
     <string name="stop_music_on_close">Stop music on close from recents</string>
     <string name="stop_music_on_close_subtitle">Stops playback when swiped away from recent apps</string>
+    <string name="dynamic_island" translatable="false">Dynamic Island</string>
+    <string name="dynamic_island_subtitle">The playing song around your front camera, over every app</string>
+    <string name="dynamic_island_needs_permission">Needs permission to display over other apps. Tap to allow it</string>
+    <string name="dynamic_island_in_app">Show inside Hello Music</string>
+    <string name="dynamic_island_below_bar">Place below the status bar</string>
+    <string name="dynamic_island_below_bar_subtitle">Makes the whole island tappable. Around the camera, tap just below it</string>
+    <string name="dynamic_island_offer_title">Show music on the Dynamic Island?</string>
+    <string name="dynamic_island_offer_message">Hello Music can show the playing song around your front camera while you use other apps. Android needs you to allow “Display over other apps” first.</string>
+    <string name="dynamic_island_expand">Show controls</string>
+    <string name="dynamic_island_position">Playback position</string>
     <string name="hide_volume_bar">Hide volume bar</string>
     <string name="hide_volume_bar_subtitle">Removes the volume slider from the main player</string>
     <string name="hide_status_bar_in_player">Hide status bar in player</string>

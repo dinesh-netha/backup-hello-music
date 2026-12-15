@@ -489,6 +489,22 @@ object AppSettings {
     /** Stop playback when the app is swiped away from the recent apps screen. */
     val stopOnTaskRemoved = MutableStateFlow(true)
 
+    /**
+     * The playing song round the front camera, over every app. On from the first
+     * launch, but nothing is drawn until the listener allows it: see
+     * [IslandPermission][com.music.hellomusic.island.IslandPermission].
+     */
+    val dynamicIsland = MutableStateFlow(true)
+
+    /** Keeps the island up while Hello Music itself is on screen. */
+    val dynamicIslandInApp = MutableStateFlow(true)
+
+    /** Puts the island under the status bar rather than round the camera. */
+    val dynamicIslandBelowBar = MutableStateFlow(false)
+
+    /** Whether the listener has been asked about the island's permission. Asked once, ever. */
+    val dynamicIslandOffered = MutableStateFlow(false)
+
     /** Hides the volume slider on the main player, leaving the rest of the layout to reflow. */
     val hideVolumeBar = MutableStateFlow(false)
 
@@ -1120,6 +1136,10 @@ object AppSettings {
             prefs.getInt(KEY_PERFORMANCE_REFRESH_RATE, DEFAULT_PERFORMANCE_REFRESH_RATE),
         )
         stopOnTaskRemoved.value = prefs.getBoolean(KEY_STOP_ON_TASK_REMOVED, true)
+        dynamicIsland.value = prefs.getBoolean(KEY_DYNAMIC_ISLAND, true)
+        dynamicIslandInApp.value = prefs.getBoolean(KEY_DYNAMIC_ISLAND_IN_APP, true)
+        dynamicIslandBelowBar.value = prefs.getBoolean(KEY_DYNAMIC_ISLAND_BELOW_BAR, false)
+        dynamicIslandOffered.value = prefs.getBoolean(KEY_DYNAMIC_ISLAND_OFFERED, false)
         hideVolumeBar.value = prefs.getBoolean(KEY_HIDE_VOLUME_BAR, false)
         hideStatusBarInPlayer.value = prefs.getBoolean(KEY_HIDE_STATUS_BAR_IN_PLAYER, false)
         hideSongStatus.value = prefs.getBoolean(KEY_HIDE_SONG_STATUS, false)
@@ -1572,6 +1592,26 @@ object AppSettings {
     fun setStopOnTaskRemoved(value: Boolean) {
         stopOnTaskRemoved.value = value
         prefs.edit().putBoolean(KEY_STOP_ON_TASK_REMOVED, value).apply()
+    }
+
+    fun setDynamicIsland(value: Boolean) {
+        dynamicIsland.value = value
+        prefs.edit().putBoolean(KEY_DYNAMIC_ISLAND, value).apply()
+    }
+
+    fun setDynamicIslandInApp(value: Boolean) {
+        dynamicIslandInApp.value = value
+        prefs.edit().putBoolean(KEY_DYNAMIC_ISLAND_IN_APP, value).apply()
+    }
+
+    fun setDynamicIslandBelowBar(value: Boolean) {
+        dynamicIslandBelowBar.value = value
+        prefs.edit().putBoolean(KEY_DYNAMIC_ISLAND_BELOW_BAR, value).apply()
+    }
+
+    fun setDynamicIslandOffered() {
+        dynamicIslandOffered.value = true
+        prefs.edit().putBoolean(KEY_DYNAMIC_ISLAND_OFFERED, true).apply()
     }
 
     fun setHideVolumeBar(value: Boolean) {
@@ -2459,6 +2499,10 @@ object AppSettings {
     private const val KEY_HIGH_PERFORMANCE_MODE = "high_performance_mode"
     private const val KEY_PERFORMANCE_REFRESH_RATE = "performance_refresh_rate"
     private const val KEY_STOP_ON_TASK_REMOVED = "stop_on_task_removed"
+    private const val KEY_DYNAMIC_ISLAND = "dynamic_island"
+    private const val KEY_DYNAMIC_ISLAND_IN_APP = "dynamic_island_in_app"
+    private const val KEY_DYNAMIC_ISLAND_BELOW_BAR = "dynamic_island_below_bar"
+    private const val KEY_DYNAMIC_ISLAND_OFFERED = "dynamic_island_offered"
     private const val KEY_HIDE_VOLUME_BAR = "hide_volume_bar"
     private const val KEY_HIDE_STATUS_BAR_IN_PLAYER = "hide_status_bar_in_player"
     private const val KEY_HIDE_SONG_STATUS = "hide_song_status"
