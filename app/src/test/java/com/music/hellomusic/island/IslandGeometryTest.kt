@@ -129,16 +129,24 @@ class IslandGeometryTest {
     }
 
     @Test
-    fun cardOpensInPlaceOverThePill() {
-        val layout = IslandGeometry.layout(punchHole(), belowStatusBar = false)
-        assertTrue(layout.expanded.holds(layout.compact))
-        assertEquals(layout.compact.top, layout.expanded.top, 0f)
+    fun cardOpensSlightlyBelowThePillAndTightWindowHasNoOuterMargin() {
+        val screen = punchHole()
+        for (below in listOf(false, true)) {
+            val layout = IslandGeometry.layout(screen, belowStatusBar = below)
+            assertTrue(layout.expanded.top > layout.compact.top)
+            assertTrue(layout.expanded.top >= screen.statusBarHeight + 12f * screen.density)
+            assertTrue(layout.expandedWindow.holds(layout.compact))
+            assertTrue(layout.expandedWindow.holds(layout.expanded))
+            assertTrue(layout.expandedTight.holds(layout.expanded))
+            assertTrue(layout.expandedTight.width - layout.expanded.width < 2f)
+            assertTrue(layout.expandedTight.height - layout.expanded.height < 2f)
+        }
     }
 
     @Test
     fun windowsAreWholePixels() {
         val layout = IslandGeometry.layout(punchHole(centreX = 541.5f), belowStatusBar = false)
-        for (w in listOf(layout.compactWindow, layout.expandedWindow)) {
+        for (w in listOf(layout.compactWindow, layout.expandedWindow, layout.expandedTight)) {
             for (v in listOf(w.left, w.top, w.width, w.height)) assertEquals(0f, abs(v - v.toInt()), 0f)
         }
     }

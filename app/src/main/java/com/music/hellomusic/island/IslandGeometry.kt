@@ -38,6 +38,7 @@ internal data class IslandLayout(
     val expanded: IslandRect,
     val compactWindow: IslandRect,
     val expandedWindow: IslandRect,
+    val expandedTight: IslandRect,
     val aroundCamera: Boolean,
     val expandedRadius: Float,
     val compactArt: IslandRect,
@@ -132,18 +133,26 @@ internal object IslandGeometry {
         val compactWave = IslandRect(compactWaveLeft, inset, waveWidth, slot)
 
         // ---- expanded, measured from the body's own corner ----
+        val expandedTopPos = if (camera != null) {
+            max(
+                compact.top + OPEN_DROP_DP * dp,
+                screen.statusBarHeight + OPEN_BELOW_BAR_DP * dp + max(0f, vOffsetPx),
+            )
+        } else {
+            compact.top + OPEN_DROP_DP * dp
+        }
         val pad = PADDING_DP * dp
         val maxCardWidth = screen.width - 2 * SCREEN_MARGIN_DP * dp
         val minCardWidth = min(maxCardWidth, MIN_CARD_WIDTH_DP * dp)
         val width = (min(maxCardWidth, MAX_WIDTH_DP * dp) * widthScale).coerceIn(minCardWidth, maxCardWidth)
         val artSize = ART_DP * dp
-        val contentTop = max(pad, screen.statusBarHeight + BAR_CLEARANCE_DP * dp - compact.top)
+        val contentTop = max(pad, screen.statusBarHeight + BAR_CLEARANCE_DP * dp - expandedTopPos)
         val art = IslandRect(pad, contentTop, artSize, artSize)
         val waveW = WAVE_WIDTH_DP * dp
         val waveH = WAVE_HEIGHT_DP * dp
         val textLeft = art.right + TEXT_GAP_DP * dp
         val textHeight = TEXT_HEIGHT_DP * dp
-        val cameraBottom = camera?.let { it.bottom - compact.top + CAMERA_CLEARANCE_DP * dp } ?: 0f
+        val cameraBottom = camera?.let { max(0f, it.bottom - expandedTopPos + CAMERA_CLEARANCE_DP * dp) } ?: 0f
         val textTop = max(art.centerY - textHeight / 2f, cameraBottom)
         val text = IslandRect(
             textLeft,
@@ -193,7 +202,7 @@ internal object IslandGeometry {
         }
 
         val height = play.bottom + BOTTOM_PADDING_DP * dp
-        val expanded = IslandRect((screen.width - width) / 2f, compact.top, width, height)
+        val expanded = IslandRect((screen.width - width) / 2f, expandedTopPos, width, height)
         val expandedRadius = (EXPANDED_RADIUS_DP * dp * roundness).coerceIn(14f * dp, min(width, height) / 2f)
 
         val margin = WINDOW_MARGIN_DP * dp
@@ -207,12 +216,12 @@ internal object IslandGeometry {
         )
         val shadow = SHADOW_ROOM_DP * dp
         val expandedLeft = max(0f, expanded.left - shadow)
-        val expandedTop = max(0f, expanded.top - margin)
+        val expandedWindowTop = max(0f, min(compact.top, expanded.top) - margin)
         val expandedWindow = IslandRect(
             expandedLeft,
-            expandedTop,
+            expandedWindowTop,
             min(screen.width.toFloat(), expanded.right + shadow) - expandedLeft,
-            expanded.bottom + shadow - expandedTop,
+            expanded.bottom + shadow - expandedWindowTop,
         )
 
         return IslandLayout(
@@ -220,6 +229,7 @@ internal object IslandGeometry {
             expanded = expanded,
             compactWindow = compactWindow.snapped(),
             expandedWindow = expandedWindow.snapped(),
+            expandedTight = expanded.snapped(),
             aroundCamera = camera != null,
             expandedRadius = expandedRadius,
             compactArt = compactArt,
@@ -256,6 +266,8 @@ internal object IslandGeometry {
     private const val CAMERA_RING_DP = 4f
     private const val SCREEN_EDGE_DP = 3f
     private const val BELOW_BAR_GAP_DP = 6f
+    private const val OPEN_DROP_DP = 16f
+    private const val OPEN_BELOW_BAR_DP = 16f
     private const val FREE_GAP_DP = 26f
     private const val COMPACT_INSET_DP = 5f
     private const val COMPACT_SIDE_DP = 3f

@@ -533,7 +533,7 @@ private fun DynamicIslandLivePreview(
         Canvas(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (previewExpanded) 232.dp else 72.dp),
+                .height(if (previewExpanded) 236.dp else 72.dp),
         ) {
             @Suppress("UNUSED_EXPRESSION")
             frameTick
@@ -554,7 +554,10 @@ private fun DynamicIslandLivePreview(
             )
             val layout = IslandGeometry.layout(screen, belowStatusBar, config)
             scene.layout = layout
-            scene.draw(drawContext.canvas.nativeCanvas, 0f, 0f, pillOnly = false)
+            val targetRect = if (previewExpanded) layout.expanded else layout.compact
+            val desiredTop = ((size.height - targetRect.height) / 2f).coerceAtLeast(4f * density)
+            val windowTop = targetRect.top - desiredTop
+            scene.draw(drawContext.canvas.nativeCanvas, 0f, windowTop, pillOnly = false)
         }
     }
 }

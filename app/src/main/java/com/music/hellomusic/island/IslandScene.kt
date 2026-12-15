@@ -20,6 +20,7 @@ import com.music.hellomusic.data.settings.IslandOpeningStyle
 import com.music.hellomusic.data.settings.IslandWaveColor
 import com.music.hellomusic.data.settings.IslandWaveStyle
 import com.music.hellomusic.playback.audio.LevelMeter
+import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
@@ -75,6 +76,8 @@ internal class IslandScene(
     var reduceMotion = false
     /** True when Clear glass + Android 12+ cross-window blur is active on a fully open card. */
     var clearBlurActive = false
+    /** True when the open card window is sized tightly to [IslandLayout.expandedTight] (no outer blur margin). */
+    var inTightCardWindow = false
 
     private var title = ""
     private var artist = ""
@@ -110,6 +113,8 @@ internal class IslandScene(
     /** 0 closed, 1 open; what the window's shadow follows. */
     val openness: Float get() = openX.value.coerceIn(0f, 1f)
     val isClosed: Boolean get() = openX.settled && openY.settled && openX.value == 0f && openY.value == 0f
+    val isSettledOpen: Boolean
+        get() = openX.settled && openY.settled && abs(openX.value - 1f) < 0.01f && abs(openY.value - 1f) < 0.01f
     val isGone: Boolean get() = appear.settled && appear.value == 0f
 
     fun setTrack(title: String, artist: String) {
@@ -197,17 +202,18 @@ internal class IslandScene(
             moving = true
         }
         moving = stepBars(dt) or moving
-        if (isClosed) {
+        if (isClosed && config.cardStyle != IslandCardStyle.CLEAR_GLASS) {
             flow.rewindIfLong()
         } else if (!reduceMotion) {
-            moving = flow.step(
+            val flowTick = flow.step(
                 dt = dt,
                 sounding = sounding,
                 bass = bars[BASS_BAR],
                 enabled = config.bgAnimation,
                 speed = config.bgSpeed,
                 bassReact = config.bassReact,
-            ) or moving
+            )
+            if (!isClosed) moving = flowTick or moving
         }
         if (!isClosed && config.marqueeTitle && titleWidth > (layout?.text?.width ?: Float.MAX_VALUE) && !reduceMotion) {
             moving = true
@@ -260,6 +266,12 @@ internal class IslandScene(
         floatArrayOf(0f, 0.45f, 0.6f, 1f),
         Shader.TileMode.CLAMP,
     )
+    private val clearSheen = LinearGradient(
+        0f, 0f, 0f, 1f,
+        intArrayOf(0x42FFFFFF, 0x10FFFFFF, 0x05FFFFFF, 0x1E000000),
+        floatArrayOf(0f, 0.42f, 0.65f, 1f),
+        Shader.TileMode.CLAMP,
+    )
     private val rim = LinearGradient(
         0f, 0f, 1f, 1f,
         intArrayOf(0x73FFFFFF, 0x14FFFFFF, 0x33FFFFFF),
@@ -288,10 +300,15 @@ internal class IslandScene(
         val grown = 1f + PRESS_GROWTH * press.value
         val pillWidth = mix(pill.height * SEED, pill.width, a) * grown
         val pillHeight = mix(pill.height * SEED, pill.height, min(a * 1.7f, max(1f, a))) * grown
-        val width = max(1f, mix(pillWidth, card.width, x))
-        val height = max(1f, mix(pillHeight, card.height, y))
+        val tightCard = !pillOnly && inTightCardWindow
+        val rawWidth = max(1f, mix(pillWidth, card.width, x))
+        val rawHeight = max(1f, mix(pillHeight, card.height, y))
+        val width = if (tightCard) min(rawWidth, card.width) else rawWidth
+        val height = if (tightCard) min(rawHeight, card.height) else rawHeight
         val centreX = mix(pill.centerX, card.centerX, t)
-        val top = mix(pill.centerY - pillHeight / 2f, card.top, y.coerceIn(0f, 1f))
+        val startTop = if (tightCard) card.top else (pill.centerY - pillHeight / 2f)
+        val rawTop = mix(startTop, card.top, y.coerceIn(0f, 1f))
+        val top = if (tightCard) max(card.top, rawTop) else rawTop
         val left = centreX - width / 2f
         val radius = min(min(width, height) / 2f, mix(pill.height / 2f, layout.expandedRadius, y.coerceIn(0f, 1f)))
         if (!pillOnly) {
@@ -302,17 +319,17 @@ internal class IslandScene(
         canvas.save()
         canvas.translate(-windowLeft, -windowTop)
 
-        val colour = ramp(0.10f, 0.75f, t)
-        val isClearAndOpen = !pillOnly && config.cardStyle == IslandCardStyle.CLEAR_GLASS && clearBlurActive && colour > 0.5f
+        val isClearStyle = config.cardStyle == IslandCardStyle.CLEAR_GLASS
+        val colour = if (isClearStyle) a.coerceIn(0f, 1f) else ramp(0.10f, 0.75f, t)
         rect.set(left, top, left + width, top + height)
-        if (!isClearAndOpen) {
+        if (!isClearStyle) {
             fill.shader = null
             fill.color = Color.BLACK
             fill.alpha = alpha(a * 5f)
             canvas.drawRoundRect(rect, radius, radius, fill)
         }
 
-        if (colour > 0f) drawGlass(canvas, left, top, width, height, radius, colour, isClearAndOpen)
+        if (colour > 0f) drawGlass(canvas, left, top, width, height, radius, colour, isClearStyle)
 
         clip.rewind()
         clip.addRoundRect(rect, radius, radius, Path.Direction.CW)
@@ -343,7 +360,7 @@ internal class IslandScene(
         height: Float,
         radius: Float,
         strength: Float,
-        isClearAndOpen: Boolean,
+        isClearGlass: Boolean,
     ) {
         val style = config.cardStyle
         if (style == IslandCardStyle.SOLID_BLACK) {
@@ -359,11 +376,18 @@ internal class IslandScene(
         val current = art
         val old = previousArt
         val useAlbum = style == IslandCardStyle.ALBUM_COLOURS
-        val effectiveClear = style == IslandCardStyle.CLEAR_GLASS && isClearAndOpen
-        val colourStrength = if (useAlbum) config.colourStrength else if (effectiveClear) 0.12f else 0.18f
-        val tintAlpha = if (useAlbum) 0.40f else if (effectiveClear) 0.35f else 0.52f
+        val colourStrength = when {
+            useAlbum -> config.colourStrength
+            isClearGlass -> (0.28f * config.colourStrength).coerceIn(0.08f, 0.45f)
+            else -> 0.18f
+        }
+        val tintAlpha = when {
+            useAlbum -> 0.40f
+            isClearGlass -> 0.44f
+            else -> 0.52f
+        }
 
-        if (!effectiveClear) {
+        if (!isClearGlass) {
             if (old != null && colourBlend < 1f && useAlbum) {
                 drawBackdrop(canvas, old, left, top, width, height, radius, strength, colourStrength, tintAlpha, false)
             } else if (current == null || colourBlend < 1f || !useAlbum) {
@@ -375,15 +399,47 @@ internal class IslandScene(
             }
         }
 
-        if (current != null && (useAlbum || style == IslandCardStyle.DARK_GLASS || effectiveClear)) {
+        if (current != null && (useAlbum || style == IslandCardStyle.DARK_GLASS || isClearGlass)) {
             val blend = if (useAlbum) ramp(0f, 1f, colourBlend) else 1f
             drawBackdrop(
                 canvas, current, left, top, width, height, radius,
-                strength * blend, colourStrength, tintAlpha, effectiveClear,
+                strength * blend, colourStrength, tintAlpha, isClearGlass,
             )
         }
 
-        if (glass && lens != null && current != null) return
+        val usedRuntimeShader = glass && lens != null && current != null &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        if (isClearGlass) {
+            if (!usedRuntimeShader) {
+                rect.set(left, top, left + width, top + height)
+                fill.shader = null
+                fill.color = CLEAR_GLASS_CARD
+                fill.alpha = alpha(strength * (0.42f + 0.18f * (1f - config.brightness)))
+                canvas.drawRoundRect(rect, radius, radius, fill)
+
+                matrix.setScale(width, height)
+                matrix.postTranslate(left, top)
+                clearSheen.setLocalMatrix(matrix)
+                fill.color = Color.WHITE
+                fill.shader = clearSheen
+                fill.alpha = alpha(strength)
+                canvas.drawRoundRect(rect, radius, radius, fill)
+                fill.shader = null
+            }
+            // Subtle outer contour + directional glass rim so clear glass reads cleanly on light & dark screens
+            rect.set(left, top, left + width, top + height)
+            line.shader = null
+            line.color = Color.BLACK
+            line.alpha = alpha(strength * 0.18f)
+            line.strokeWidth = 0.75f * density
+            val halfStroke = line.strokeWidth / 2f
+            rect.inset(halfStroke, halfStroke)
+            canvas.drawRoundRect(rect, max(0f, radius - halfStroke), max(0f, radius - halfStroke), line)
+            drawEdgeRim(canvas, left, top, width, height, radius, strength * 0.65f)
+            return
+        }
+
+        if (usedRuntimeShader) return
 
         // Non-RuntimeShader fallback (API < 33 or glassPerformance)
         rect.set(left, top, left + width, top + height)
@@ -744,6 +800,7 @@ internal class IslandScene(
 
     private companion object {
         const val DARK_GLASS_CARD = 0xFF121212.toInt()
+        const val CLEAR_GLASS_CARD = 0xFF1E222B.toInt()
         const val BLANK_SLEEVE = 0xFF3A3A3C.toInt()
         const val LIKE_COLOR = 0xFFFF375F.toInt()
         const val HOUR_MS = 3_600_000L

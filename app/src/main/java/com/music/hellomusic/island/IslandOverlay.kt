@@ -83,6 +83,7 @@ internal class IslandOverlay(
     private var leaving = false
     private var covered = false
     private var lastAppliedBlurPx = -1
+    private var lastAppliedCornerPx = -1
 
     var powerSave = false
     var onPositionTick: (() -> Unit)? = null
@@ -117,14 +118,16 @@ internal class IslandOverlay(
                 runCatching { windows.updateViewLayout(attached, pillParams(next)) }
                 val activeCard = card
                 if (activeCard != null) {
-                    activeCard.syncLayout(next)
                     val activeDialog = cardDialog
+                    val tight = activeDialog != null
+                    activeCard.syncLayout(next, tight)
                     if (activeDialog != null) {
                         activeDialog.window?.let { win ->
-                            win.attributes = cardParams(next)
+                            win.attributes = cardParams(next, tight = true)
+                            win.decorView.invalidateOutline()
                         }
                     } else if (cardAttachedDirect) {
-                        runCatching { windows.updateViewLayout(activeCard, cardParams(next)) }
+                        runCatching { windows.updateViewLayout(activeCard, cardParams(next, tight = false)) }
                     }
                 }
             }
@@ -205,6 +208,13 @@ internal class IslandOverlay(
             }
             if (opened != null && !open && scene.isClosed) removeCard()
             updateClearGlassBlur()
+            val hidePillBehindClear = card != null && scene.config.cardStyle == IslandCardStyle.CLEAR_GLASS
+            val targetPillAlpha = when {
+                covered -> 0f
+                hidePillBehindClear -> (1f - scene.openness * 2.2f).coerceIn(0f, 1f)
+                else -> 1f
+            }
+            if (view.alpha != targetPillAlpha) view.alpha = targetPillAlpha
             view.invalidate()
             card?.refresh()
 
@@ -229,7 +239,7 @@ internal class IslandOverlay(
             windows.isCrossWindowBlurEnabled &&
             scene.config.cardStyle == IslandCardStyle.CLEAR_GLASS &&
             open &&
-            scene.openness >= 0.99f
+            scene.isSettledOpen
 
         scene.clearBlurActive = canCrossBlur
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -238,8 +248,10 @@ internal class IslandOverlay(
             } else {
                 0
             }
-            if (targetPx != lastAppliedBlurPx) {
+            val cornerPx = scene.bodyRadius.roundToInt()
+            if (targetPx != lastAppliedBlurPx || (targetPx > 0 && cornerPx != lastAppliedCornerPx)) {
                 lastAppliedBlurPx = targetPx
+                lastAppliedCornerPx = cornerPx
                 if (targetPx > 0) {
                     val shape = GradientDrawable().apply {
                         setColor(Color.TRANSPARENT)
@@ -251,6 +263,7 @@ internal class IslandOverlay(
                     win.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
                     win.setBackgroundBlurRadius(0)
                 }
+                win.decorView.invalidateOutline()
             }
         }
     }
@@ -263,10 +276,10 @@ internal class IslandOverlay(
         val bounds = layout ?: return
         if (open || leaving || covered) return
         if (card == null) {
-            val view = CardView(context, bounds)
             val wantBlurDialog = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                 windows.isCrossWindowBlurEnabled &&
                 scene.config.cardStyle == IslandCardStyle.CLEAR_GLASS
+            val view = CardView(context, bounds, tight = wantBlurDialog)
             var shownInDialog = false
             if (wantBlurDialog) {
                 val dialog = runCatching {
@@ -283,7 +296,14 @@ internal class IslandOverlay(
                             win.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
                             win.setDimAmount(0f)
                             win.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-                            win.attributes = cardParams(bounds)
+                            win.attributes = cardParams(bounds, tight = true)
+                            win.decorView.outlineProvider = object : ViewOutlineProvider() {
+                                override fun getOutline(v: View, outline: Outline) {
+                                    val r = if (scene.bodyRadius > 0f) scene.bodyRadius else bounds.expandedRadius
+                                    outline.setRoundRect(0, 0, v.width, v.height, r)
+                                }
+                            }
+                            win.decorView.clipToOutline = true
                         }
                     }
                 }.getOrNull()
@@ -293,16 +313,19 @@ internal class IslandOverlay(
                 } else {
                     runCatching { dialog?.dismiss() }
                     (view.parent as? ViewGroup)?.removeView(view)
+                    view.syncLayout(bounds, false)
                 }
             }
             if (!shownInDialog) {
-                if (runCatching { windows.addView(view, cardParams(bounds)) }.isFailure) return
+                if (runCatching { windows.addView(view, cardParams(bounds, tight = false)) }.isFailure) return
                 cardAttachedDirect = true
             } else {
                 cardAttachedDirect = false
             }
+            scene.inTightCardWindow = shownInDialog
             card = view
             lastAppliedBlurPx = -1
+            lastAppliedCornerPx = -1
         }
         open = true
         scene.positionMs = controls.positionMs
@@ -318,6 +341,13 @@ internal class IslandOverlay(
         open = false
         scene.scrub = null
         scene.clearBlurActive = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            cardDialog?.window?.let { win ->
+                win.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+                win.setBackgroundBlurRadius(0)
+            }
+            lastAppliedBlurPx = 0
+        }
         scene.close()
         wake()
     }
@@ -327,6 +357,7 @@ internal class IslandOverlay(
         open = false
         scene.scrub = null
         scene.clearBlurActive = false
+        scene.inTightCardWindow = false
         scene.closeNow()
         cardDialog?.let { dlg -> runCatching { dlg.dismiss() } }
         cardDialog = null
@@ -336,6 +367,8 @@ internal class IslandOverlay(
         cardAttachedDirect = false
         card = null
         lastAppliedBlurPx = -1
+        lastAppliedCornerPx = -1
+        pill?.let { it.alpha = if (covered) 0f else 1f }
     }
 
     private fun touched() {
@@ -386,8 +419,11 @@ internal class IslandOverlay(
         if (covered) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0,
     ).apply { if (covered) alpha = 0f }
 
-    private fun cardParams(layout: IslandLayout) =
-        params(layout.expandedWindow, WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH).apply {
+    private fun cardParams(layout: IslandLayout, tight: Boolean = false) =
+        params(
+            if (tight) layout.expandedTight else layout.expandedWindow,
+            WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+        ).apply {
             preferredRefreshRate = fastestRefreshRate()
         }
 
@@ -531,8 +567,12 @@ internal class IslandOverlay(
 
     // ---- the open card ----
 
-    private inner class CardView(context: Context, private var bounds: IslandLayout) : FrameLayout(context) {
-        private var window = bounds.expandedWindow
+    private inner class CardView(
+        context: Context,
+        private var bounds: IslandLayout,
+        private var tight: Boolean,
+    ) : FrameLayout(context) {
+        private var window = if (tight) bounds.expandedTight else bounds.expandedWindow
         private val slop = ViewConfiguration.get(context).scaledTouchSlop
         private var downX = 0f
         private var downY = 0f
@@ -578,13 +618,14 @@ internal class IslandOverlay(
             addView(shuffle)
             addView(repeat)
             addView(seek)
-            syncLayout(bounds)
+            syncLayout(bounds, tight)
             describe()
         }
 
-        fun syncLayout(nextBounds: IslandLayout) {
+        fun syncLayout(nextBounds: IslandLayout, nextTight: Boolean = tight) {
             bounds = nextBounds
-            window = nextBounds.expandedWindow
+            tight = nextTight
+            window = if (nextTight) nextBounds.expandedTight else nextBounds.expandedWindow
             place(song, IslandRect(0f, 0f, nextBounds.text.right, nextBounds.progress.top))
             place(previous, nextBounds.previous)
             place(play, nextBounds.play)
@@ -627,7 +668,7 @@ internal class IslandOverlay(
         }
 
         fun refresh() {
-            picture.elevation = if (scene.clearBlurActive) 0f else SHADOW_DP * density * scene.openness
+            picture.elevation = if (tight || scene.clearBlurActive) 0f else SHADOW_DP * density * scene.openness
             picture.invalidateOutline()
             picture.invalidate()
         }

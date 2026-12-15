@@ -31,8 +31,12 @@ internal class IslandGlass private constructor(private val shader: RuntimeShader
         isClearGlass: Boolean,
     ): Shader {
         val maxLensPx = LENS_MAX_DP * density
-        val lensHeightPx = (refraction.coerceIn(0f, 1f) * maxLensPx).coerceAtLeast(1f)
+        val minHalfAxis = (kotlin.math.min(body.width(), body.height()) * 0.5f).coerceAtLeast(1f)
+        val lensHeightPx = (refraction.coerceIn(0f, 1f) * maxLensPx)
+            .coerceAtMost(minHalfAxis * 0.88f)
+            .coerceAtLeast(1f)
         val lensAmountPx = (refraction.coerceIn(0f, 1f) * maxLensPx)
+            .coerceAtMost(minHalfAxis * 0.92f)
         shader.setFloatUniform("origin", body.left, body.top)
         shader.setFloatUniform("size", body.width(), body.height())
         shader.setFloatUniform("radius", radius)
@@ -143,21 +147,36 @@ half4 main(float2 xy) {
     // Apply brightness and 40% dark/glass surface tint, clamped so white text keeps >= 4.5:1 contrast (Y <= 0.14)
     float gain = 0.28 + 0.44 * brightness;
     c = c * half(gain);
-    c = mix(c, half3(0.071, 0.071, 0.071), half(tintAlpha));
+    half3 baseTint = clearMode > 0.5 ? half3(0.11, 0.12, 0.14) : half3(0.071, 0.071, 0.071);
+    c = mix(c, baseTint, half(tintAlpha));
     half surfaceLuma = dot(c, half3(0.2126, 0.7152, 0.0722));
-    if (surfaceLuma > half(0.14)) {
-        c *= half(0.14) / surfaceLuma;
+    half maxLuma = clearMode > 0.5 ? half(0.18) : half(0.14);
+    if (surfaceLuma > maxLuma) {
+        c *= maxLuma / surfaceLuma;
+    }
+
+    // Soft upper-curve liquid glass sheen in clear mode
+    if (clearMode > 0.5) {
+        float ny = (xy.y - origin.y) / max(size.y, 1.0);
+        float topGloss = smoothstep(0.55, 0.0, ny) * 0.12;
+        c += half3(half(topGloss));
     }
 
     // 45-degree directional rim highlight matching Highlight.Default (0.5dp stroke, 45deg, alpha 0.5)
     float2 lightDir = float2(0.7071, 0.7071);
     float rimIntensity = abs(dot(n, lightDir));
-    float line = smoothstep(-1.2 * px, -0.1 * px, d);
-    float spec = line * (0.14 + 0.42 * rimIntensity);
-    c += half3(half(spec));
+    float line = smoothstep(-1.4 * px, -0.1 * px, d);
+    float spec = line * (clearMode > 0.5 ? (0.20 + 0.50 * rimIntensity) : (0.14 + 0.42 * rimIntensity));
 
-    float outAlpha = clearMode > 0.5 ? clamp(0.45 + 0.35 * brightness + line * 0.20, 0.45, 0.88) : 1.0;
-    return half4(clamp(c, half3(0.0), half3(1.0)), outAlpha);
+    if (clearMode > 0.5) {
+        float baseAlpha = clamp(0.38 + 0.22 * (1.0 - brightness), 0.32, 0.62);
+        float outAlpha = clamp(baseAlpha + spec * 0.65, 0.32, 0.94);
+        half3 premul = clamp(c * half(baseAlpha) + half3(half(spec * 0.75)), half3(0.0), half3(outAlpha));
+        return half4(premul, outAlpha);
+    }
+
+    c += half3(half(spec));
+    return half4(clamp(c, half3(0.0), half3(1.0)), 1.0);
 }
 """
     }

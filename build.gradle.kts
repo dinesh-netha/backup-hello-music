@@ -41,8 +41,8 @@ buildscript {
  * No "v" in the name — the in-app updater reads it as a number; the "v" is the
  * release tag's alone.
  */
-extra["hellomusicVersionCode"] = 50
-extra["hellomusicVersionName"] = "1.0.5"
+extra["hellomusicVersionCode"] = 51
+extra["hellomusicVersionName"] = "1.0.6"
 
 /*
  * Bump this by hand before cutting each sideloaded test build ("beta2",
