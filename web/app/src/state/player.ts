@@ -7,7 +7,8 @@ import { prefetchAlbumPalette } from '@/lib/albumPalette';
 import { artworkAtPixels, bestTrackArtwork } from '@/lib/artwork';
 import { preloadArtworkUrl } from '@/lib/artworkCache';
 import { queryClient } from '@/lib/queryClient';
-import { extendStation } from '@/playback/queue/builder';
+import { UP_NEXT } from '@/recommend/config';
+import type { SongFilter } from '@/recommend/types';
 import {
   applyJump,
   asEntry,
@@ -1012,27 +1013,28 @@ function afterTrackStarted() {
   }
   const latest = usePlayer.getState();
   prefetchUpcomingArtwork(latest.queue, latest.index);
-  void refillAutoplay();
+  void pruneIneligibleUpcoming().finally(() => void refillAutoplay());
 }
 
 // ---- AutoPlay ---------------------------------------------------------------------
 
 /**
- * How many AutoPlay tracks wait after the playing one (Autoplay.MAX_QUEUED_AUTOPLAY).
- * Topped back up on every track change, as on the phone: a suggestion that
- * starts playing is replaced by a new one at the end, rather than the whole
- * station arriving in one burst once the queue has run dry.
+ * Up Next is refilled when fewer than UP_NEXT.refillBelow songs wait after the
+ * playing one, up to UP_NEXT.target. Everything it adds comes through the
+ * shared recommendation filter (recommend/upNext.ts): same language and main
+ * mood as the station's seed, or the album's own filter when one is playing.
  */
-const MAX_QUEUED_AUTOPLAY = 10;
 let refilling: Promise<void> | null = null;
-/** The track the last top-up was seeded from, so one track isn't asked about twice. */
+/** The queue entry the last top-up was seeded from, so one entry isn't asked about twice. */
 let autoplaySeed: string | null = null;
-/** Seeds that gave nothing new, so the same empty radio isn't asked for again. */
+/** Seeds that gave nothing new, so the same empty station isn't asked for again. */
 const exhaustedSeeds = new Set<string>();
+/** A newer top-up makes an older one's answer stale. */
+let upNextToken = 0;
 
 /**
- * [anySeed]: when the playing track's radio has nothing new left, seed from
- * the latest earlier track in the queue whose radio still might (the empty
+ * [anySeed]: when the playing track's station has nothing new left, seed from
+ * the latest earlier track in the queue whose station still might (the empty
  * queue watchdog, ensureAutoplay).
  */
 function refillAutoplay(force = false, anySeed = false): Promise<void> {
@@ -1040,51 +1042,106 @@ function refillAutoplay(force = false, anySeed = false): Promise<void> {
   if (!autoplay || repeat !== 'off' || index < 0) return Promise.resolve();
   // A party's AutoPlay goes through the server (party/partySync.ts), never straight onto this queue.
   if (partyHooks?.inParty()) return Promise.resolve();
-  const needed = MAX_QUEUED_AUTOPLAY - queue.slice(index + 1).filter((e) => e.tier === 'autoplay').length;
-  if (needed <= 0) return Promise.resolve();
+  const remaining = queue.length - index - 1;
+  if (remaining >= UP_NEXT.refillBelow) return Promise.resolve();
+  const needed = UP_NEXT.target - remaining;
   // Seeded from the playing track (loadAutoplayForCurrentTrack), not the queue's tail.
-  const playing = queue[index]?.track;
-  let seed = playing;
-  if (seed && exhaustedSeeds.has(seed.videoId) && anySeed) {
-    seed = queue
+  const playingEntry = queue[index];
+  const playing = playingEntry?.track;
+  let seedEntry = playingEntry;
+  if (seedEntry && exhaustedSeeds.has(seedEntry.entryId) && anySeed) {
+    seedEntry = queue
       .slice(0, index)
       .reverse()
-      .find((e) => !exhaustedSeeds.has(e.track.videoId))?.track;
+      .find((e) => !exhaustedSeeds.has(e.entryId));
   }
-  if (!playing || !seed || exhaustedSeeds.has(seed.videoId)) return Promise.resolve();
-  if (!force && autoplaySeed === seed.videoId) return Promise.resolve();
-  autoplaySeed = seed.videoId;
+  const seed = seedEntry?.track;
+  if (!playing || !seed || !seedEntry || exhaustedSeeds.has(seedEntry.entryId)) return Promise.resolve();
+  if (!force && autoplaySeed === seedEntry.entryId) return Promise.resolve();
+  autoplaySeed = seedEntry.entryId;
+  const token = ++upNextToken;
+  // The list or station this song came from decides the filter AutoPlay keeps.
+  const contextFilter = seedEntry.source?.filter ?? null;
   refilling ??= (async () => {
     try {
-      const { fetchRadio } = await import('@/data/music/api');
-      const { candidates, seedIsVideo } = await fetchRadio(seed.videoId);
-      const current = usePlayer.getState();
-      const extra = extendStation(
-        current.queue.map((e) => e.track),
-        candidates,
-        needed,
-        seedIsVideo,
+      const [{ fetchRadio }, { buildUpNext }, { upNextDeps }] = await Promise.all([
+        import('@/data/music/api'),
+        import('@/recommend/upNext'),
+        import('@/recommend/runtime'),
+      ]);
+      const radio = await fetchRadio(seed.videoId)
+        .then(({ candidates, seedIsVideo }) => {
+          const wanted = candidates.filter((c) => c.isVideo === seedIsVideo);
+          return (wanted.length ? wanted : candidates).map((c) => c.track).filter((t) => t.videoId !== seed.videoId);
+        })
+        .catch(() => [] as Track[]);
+      const before = usePlayer.getState();
+      const result = await buildUpNext(
+        {
+          seed,
+          contextFilter,
+          stationFilter: null,
+          queued: before.queue.slice(before.index + 1).map((e) => e.track),
+          radio,
+          limit: needed,
+          isCurrent: () => token === upNextToken && usePlayer.getState().queue[usePlayer.getState().index]?.track.videoId === playing.videoId,
+        },
+        upNextDeps,
       );
-      if (!extra.length) {
-        exhaustedSeeds.add(seed.videoId);
-        return;
-      }
-      const source: QueueSource = { title: `${seed.title} Radio`, type: 'radio', id: `RDAMVM${seed.videoId}` };
+      const current = usePlayer.getState();
       // Still on the same track? One that moved on gets its own top-up.
-      if (current.queue[current.index]?.track.videoId !== playing.videoId || !current.autoplay) {
+      if (!result || current.queue[current.index]?.track.videoId !== playing.videoId || !current.autoplay) {
         autoplaySeed = null;
         return;
       }
+      if (!result.tracks.length) {
+        exhaustedSeeds.add(seedEntry.entryId);
+        trackLog.i(`Up Next: nothing more matches ${describeFilter(result.filter)}`, seed.videoId);
+        return;
+      }
+      const source: QueueSource = {
+        title: result.filter ? `${seed.title} Station` : `${seed.title} Radio`,
+        type: 'radio',
+        id: `RDAMVM${seed.videoId}`,
+        filter: result.filter,
+      };
+      const known = new Set(current.queue.map((e) => e.track.videoId));
+      const extra = result.tracks.filter((t) => !known.has(t.videoId));
       usePlayer.setState({ queue: [...current.queue, ...extra.map((t) => asEntry(t, 'autoplay', source))] });
-      trackLog.i(`AutoPlay added ${extra.length} tracks from ${seed.title}'s radio`, seed.videoId);
+      trackLog.i(`Up Next added ${extra.length} tracks (${result.mode}, ${describeFilter(result.filter)})`, seed.videoId);
     } catch (error) {
-      trackLog.w(`AutoPlay couldn't load the radio: ${String(error)}`, seed.videoId);
+      trackLog.w(`Up Next couldn't load: ${String(error)}`, seed.videoId);
       autoplaySeed = null;
     } finally {
       refilling = null;
     }
   })();
   return refilling;
+}
+
+function describeFilter(filter: SongFilter | null): string {
+  if (!filter) return 'no filter (language unknown)';
+  return [filter.languages.join('/') || 'any language', filter.moods.join('/') || 'any mood'].join(' · ');
+}
+
+/**
+ * The last check before a recommended song plays: an AutoPlay or album entry
+ * whose profile no longer passes its list's filter (new evidence came in, or
+ * the user disliked it) is taken out of what's to come.
+ */
+async function pruneIneligibleUpcoming(): Promise<void> {
+  const [{ finalCheck }, { profiles }] = await Promise.all([import('@/recommend/eligibility'), import('@/recommend/profileStore')]);
+  const { queue, index } = usePlayer.getState();
+  const drop = new Set<number>();
+  for (let i = index + 1; i < queue.length; i++) {
+    const entry = queue[i]!;
+    if (entry.tier === 'user') continue; // the user's own picks always stay
+    const filter = entry.source?.filter;
+    if (!filter) continue;
+    if (!profiles.get(entry.track.videoId)) continue; // not profiled yet: the list it came from already checked it
+    if (!finalCheck([entry.track], filter).length) drop.add(i);
+  }
+  if (drop.size) usePlayer.setState({ queue: queue.filter((_, i) => !drop.has(i)) });
 }
 
 /** How often an empty AutoPlay is asked for again while a track plays. */
@@ -1296,22 +1353,35 @@ function ensureVideoElementBound() {
   if (videoElementBound || typeof document === 'undefined') return;
   videoElementBound = true;
   const video = getVideoElement();
-  video.addEventListener('playing', () => {
-    if (!isVideoAudioActive()) return;
-    usePlayer.setState({ status: 'playing' });
-    if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
+  const setVideoStatus = (status: PlayerStatus) => {
+    if (!isVideoAudioActive() || holding) return;
+    if (usePlayer.getState().status === 'error' && status !== 'playing') return;
+    usePlayer.setState({ status });
+    if ('mediaSession' in navigator && (status === 'playing' || status === 'paused')) {
+      navigator.mediaSession.playbackState = status;
+    }
+  };
+  video.addEventListener('play', () => {
+    setVideoStatus(video.readyState >= 2 ? 'playing' : 'buffering');
+  });
+  video.addEventListener('playing', () => setVideoStatus('playing'));
+  video.addEventListener('canplay', () => {
+    if (!video.paused && !video.ended) setVideoStatus('playing');
   });
   video.addEventListener('pause', () => {
-    if (!isVideoAudioActive() || video.ended) return;
-    usePlayer.setState({ status: 'paused' });
-    if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
+    if (!video.ended) setVideoStatus('paused');
   });
   video.addEventListener('waiting', () => {
-    if (!isVideoAudioActive()) return;
-    usePlayer.setState({ status: 'buffering' });
+    if (!video.paused) setVideoStatus('buffering');
+  });
+  // Safety net: a running video whose player still says paused or buffering is corrected on the next tick.
+  video.addEventListener('timeupdate', () => {
+    if (isVideoAudioActive() && !video.paused && !video.ended && usePlayer.getState().status !== 'playing') {
+      setVideoStatus('playing');
+    }
   });
   video.addEventListener('ended', () => {
-    if (!isVideoAudioActive()) return;
+    if (!isVideoAudioActive() || holding) return;
     endedListeners.forEach((listener) => listener());
     void advance(true).then(intent);
   });
@@ -1322,11 +1392,35 @@ function ensureVideoElementBound() {
   }
 }
 
+/**
+ * Reads the play state straight from whichever element owns playback now.
+ * Ownership changes hands mid-flight: the hand-off pauses one element and
+ * starts the other before the new owner is recorded, so their own events are
+ * ignored or speak for the wrong element (the video playing while the player
+ * said "paused"). Called on every hand-off, and whenever the two disagree.
+ */
+function syncStatusFromOwner(): void {
+  const { status } = usePlayer.getState();
+  if (status !== 'playing' && status !== 'paused' && status !== 'buffering' && status !== 'loading') return;
+  const media = isVideoAudioActive() ? getVideoElement() : getAudio();
+  if (!media || media.ended || (!media.src && !media.srcObject && !media.currentSrc)) return;
+  if (status === 'loading' && media.paused) return;
+  const actual: PlayerStatus = media.paused ? 'paused' : media.readyState < 2 ? 'buffering' : 'playing';
+  if (actual === status) return;
+  usePlayer.setState({ status: actual });
+  if ('mediaSession' in navigator) navigator.mediaSession.playbackState = actual === 'paused' ? 'paused' : 'playing';
+}
+
+ensureVideoElementBound();
+
 useVideo.subscribe((state, previous) => {
-  if (state.videoOwnsPlayback !== previous.videoOwnsPlayback) {
+  const owner = state.videoOwnsPlayback && state.mode === 'video' && !!state.videoId;
+  const wasOwner = previous.videoOwnsPlayback && previous.mode === 'video' && !!previous.videoId;
+  if (state.videoOwnsPlayback !== previous.videoOwnsPlayback || owner !== wasOwner) {
     if (state.videoOwnsPlayback) ensureVideoElementBound();
     applyVolumes();
     updatePositionState();
+    syncStatusFromOwner();
   }
 });
 

@@ -86,6 +86,56 @@ const FULL_SIZE =
   ' --am-lyrics-line-height: 1.2; --am-lyrics-line-spacing: calc(var(--hellomusic-lyric-size, 34px) * 0.7);' +
   ' --lyrics-scroll-padding-top: 30%; --am-lyrics-inline-padding: 0px; }';
 
+/** Apple Music frosted glass styling for am-lyrics download format dropdown & header controls. */
+const GLASS_CONTROLS = `
+  .download-controls .format-select {
+    appearance: base-select;
+    -webkit-appearance: base-select;
+    background: rgb(45 45 48 / 0.55) !important;
+    -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
+    backdrop-filter: blur(24px) saturate(180%) !important;
+    border: 1px solid rgb(255 255 255 / 0.12) !important;
+    box-shadow: 0 4px 14px rgb(0 0 0 / 0.25), inset 0 1px 0 rgb(255 255 255 / 0.15) !important;
+    border-radius: 9999px !important;
+    color: rgb(255 255 255 / 0.92) !important;
+    padding: 4px 10px !important;
+    outline: none !important;
+  }
+  .download-controls .format-select:hover,
+  .download-controls .format-select:focus-visible {
+    background: rgb(60 60 64 / 0.65) !important;
+    border-color: rgb(255 255 255 / 0.22) !important;
+    outline: none !important;
+  }
+  .download-controls .format-select::picker(select) {
+    appearance: base-select;
+    background: rgb(45 45 48 / 0.55) !important;
+    -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
+    backdrop-filter: blur(24px) saturate(180%) !important;
+    border: 1px solid rgb(255 255 255 / 0.12) !important;
+    box-shadow: 0 10px 30px rgb(0 0 0 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.15) !important;
+    border-radius: 12px !important;
+    padding: 4px !important;
+    margin-top: 4px !important;
+    color: rgb(255 255 255 / 0.9) !important;
+  }
+  .download-controls .format-select option {
+    background: transparent !important;
+    color: rgb(255 255 255 / 0.88) !important;
+    border-radius: 8px !important;
+    padding: 6px 10px !important;
+  }
+  .download-controls .format-select option:hover,
+  .download-controls .format-select option:focus {
+    background: rgb(255 255 255 / 0.14) !important;
+    color: #fff !important;
+  }
+  .download-controls .format-select option:checked {
+    background: rgb(255 255 255 / 0.2) !important;
+    color: #fff !important;
+  }
+`;
+
 /**
  * am-lyrics, exactly as it is, fed our TTML and a steered clock (prompt §10.2).
  * The clock reads the media time each frame, stamps the reading with when it
@@ -125,7 +175,7 @@ function LyricsView({ ttml, full }: { ttml: string; full: boolean }) {
       const root = el.shadowRoot;
       if (!root) return;
       const sheet = new CSSStyleSheet();
-      sheet.replaceSync(HIDE_FOOTER + FAR_LINES + FULL_SIZE);
+      sheet.replaceSync(HIDE_FOOTER + FAR_LINES + FULL_SIZE + GLASS_CONTROLS);
       root.adoptedStyleSheets = [...root.adoptedStyleSheets, sheet];
       // The full-screen column fades its top edge, but am-lyrics' toolbar
       // (romanize, translate, download) sits at the top of the same scroller

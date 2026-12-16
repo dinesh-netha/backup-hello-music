@@ -123,7 +123,8 @@ export default function ExtensionPage() {
   const installedBrowser: Browser | null =
     status.state === 'present' ? (status.extension.info.browser === 'firefox' ? 'firefox' : 'chrome') : null;
   const forUpdate = DOWNLOADS.find((d) => d.browser === (installedBrowser ?? currentBrowser))!;
-  const steps = DOWNLOADS.find((d) => d.browser === chosen)?.steps;
+  const activeBrowser = chosen ?? (status.state === 'missing' ? currentBrowser : null);
+  const steps = DOWNLOADS.find((d) => d.browser === activeBrowser)?.steps;
 
   return (
     <div className={settingsUi.centered}>

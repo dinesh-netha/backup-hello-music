@@ -49,13 +49,13 @@ export function AppleMusicToggles() {
     <>
       <Toggle
         label="Artist Art"
-        detail="Artist pages take Apple Music’s photo, logo and colour."
+        detail="Artist pages take Hello Music’s photo, logo and colour."
         checked={artistArt}
         onChange={setArtistArt}
       />
       <Toggle
         label="Animated Artwork"
-        detail="Apple Music’s moving covers in the full-screen player and on album pages. Not on metered connections or with reduced motion."
+        detail="Hello Music’s moving covers in the full-screen player and on album pages. Not on metered connections or with reduced motion."
         checked={motion}
         onChange={setMotion}
       />

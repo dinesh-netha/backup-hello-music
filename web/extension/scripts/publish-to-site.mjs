@@ -44,7 +44,7 @@ for (const [browser, folder] of Object.entries(builds)) {
   const parent = `hellomusic-extension-${browser} (${manifest.version})`;
   const entries = {};
   for (const file of filesUnder(root)) {
-    entries[`${parent}/${relative(root, file).split(sep).join('/')}`] = readFileSync(file);
+    entries[relative(root, file).split(sep).join('/')] = readFileSync(file);
   }
   const name = `${parent}.zip`;
   writeFileSync(join(target, name), zipSync(entries, { level: 9 }));

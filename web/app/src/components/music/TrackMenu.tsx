@@ -1,4 +1,5 @@
-import { ChevronLeft, ChevronRight, ListEnd, ListPlus, ListStart, MoreHorizontal, Star } from 'lucide-react';
+import { ChevronLeft, ChevronRight, EyeOff, ListEnd, ListPlus, ListStart, MoreHorizontal, Star } from 'lucide-react';
+import { dislikeTrack } from '@/recommend/signals';
 import { useCallback, useEffect, useState } from 'react';
 import { Menu, MenuHeader, MenuItem, MenuSeparator, type MenuPlacement } from '@/components/Menu';
 import {
@@ -92,6 +93,11 @@ function TrackMenuItems({ track, onClose }: { track: Track; onClose: () => void 
         Add to Queue
       </MenuItem>
       {signedIn && <AccountItems track={track} onClose={onClose} onPlaylists={() => setView('playlists')} />}
+      <MenuSeparator />
+      {/* Dislike (−10): hidden from Home, albums and Up Next from now on. */}
+      <MenuItem icon={<EyeOff size={15} />} onSelect={() => (onClose(), dislikeTrack(track))}>
+        Not Interested
+      </MenuItem>
     </>
   );
 }

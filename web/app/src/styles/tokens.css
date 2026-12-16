@@ -37,7 +37,9 @@
   /* ---- Layout ------------------------------------------------------------ */
   --web-navigation-width: 260px;
   --body-gutter: 25px;
+  /* Apple Music's floating mini player: about 690 × 56. */
   --player-pill-height: 56px;
+  --player-pill-max-width: 690px;
   --player-bottom-offset: 20px;
   --side-panel-width: 300px;
   --mobile-top-bar-height: 52px;
@@ -109,12 +111,12 @@
   --glassMaterialBackdropFilter: saturate(220%) blur(16px);
 
   /* Flat smoked translucent Liquid Glass tokens shared by mini-player, menu bar, and search (never tinted by album colors). */
-  --miniPlayerGlassBg: rgb(26 26 32 / 0.62);
+  --miniPlayerGlassBg: rgb(45 45 48 / 0.55);
   --miniPlayerGlassHighlight: none;
-  --miniPlayerGlassBorder: transparent;
-  --miniPlayerGlassOuterStroke: transparent;
-  --miniPlayerGlassShadow: none;
-  --miniPlayerGlassBlur: blur(48px) saturate(190%);
+  --miniPlayerGlassBorder: rgb(255 255 255 / 0.15);
+  --miniPlayerGlassOuterStroke: rgb(255 255 255 / 0.12);
+  --miniPlayerGlassShadow: 0 10px 30px rgb(0 0 0 / 0.35);
+  --miniPlayerGlassBlur: blur(24px) saturate(180%);
 
   /* Frosted Liquid Glass tokens for Home language-selection cards. */
   --langCardBg: linear-gradient(155deg, rgb(255 255 255 / 0.88) 0%, rgb(243 245 250 / 0.72) 100%);
@@ -208,13 +210,13 @@
   --glassMaterialInnerStroke: #ffffff;
   --glassMaterialInnerStrokeAlpha: 0.25;
 
-  /* Flat smoked translucent Liquid Glass for dark appearance (shared by mini-player, menu bar, and search). */
-  --miniPlayerGlassBg: rgb(26 26 32 / 0.62);
+  /* Apple Music frosted-glass pill for dark appearance (shared by mini-player, menu bar, and search). */
+  --miniPlayerGlassBg: rgb(45 45 48 / 0.55);
   --miniPlayerGlassHighlight: none;
-  --miniPlayerGlassBorder: transparent;
-  --miniPlayerGlassOuterStroke: transparent;
-  --miniPlayerGlassShadow: none;
-  --miniPlayerGlassBlur: blur(48px) saturate(190%);
+  --miniPlayerGlassBorder: rgb(255 255 255 / 0.15);
+  --miniPlayerGlassOuterStroke: rgb(255 255 255 / 0.12);
+  --miniPlayerGlassShadow: 0 10px 30px rgb(0 0 0 / 0.35);
+  --miniPlayerGlassBlur: blur(24px) saturate(180%);
 
   /* Frosted Liquid Glass tokens for Home language-selection cards in dark mode. */
   --langCardBg: linear-gradient(155deg, rgb(48 48 54 / 0.76) 0%, rgb(29 29 34 / 0.64) 100%);
@@ -308,7 +310,8 @@
  * The full-screen player always stands on a dark mesh, so it takes the
  * on-dark colours whatever the page's appearance.
  */
-[data-full-screen] {
+[data-full-screen],
+[data-glass-panel] {
   color-scheme: dark;
   --systemPrimary: var(--systemPrimary-onDark);
   --systemSecondary: var(--systemSecondary-onDark);

@@ -20,7 +20,7 @@ import { setVideoMode, useCanShowVideo, useVideoMode } from '@/state/video';
 import { Lcd } from './Lcd';
 import { fadeForVolume, VolumeControl } from './VolumeControl';
 
-const control = 'grid place-items-center rounded-[6px] disabled:opacity-40';
+const control = 'grid place-items-center rounded-[6px]';
 // Shuffle and repeat: secondary, and the key colour when on, as Apple's toggles.
 const toggle = `${control} size-7 text-secondary aria-pressed:text-key`;
 const transport = `${control} size-7 text-primary`;
@@ -52,19 +52,28 @@ export function PlayerBar() {
   return (
     // The side panel overlays the page; the pill re-centres in what's left.
     <div
-      className="pointer-events-none absolute right-0 bottom-(--player-bottom-offset) left-(--web-navigation-width) z-[calc(var(--z-web-chrome)-1)] flex justify-center px-5 transition-[padding-inline-end] duration-(--duration-panel) ease-panel data-[panel-open=true]:pe-[calc(var(--side-panel-width)+20px)] max-sm:hidden"
+      className="pointer-events-none absolute right-0 bottom-(--player-bottom-offset) left-(--web-navigation-width) z-[calc(var(--z-web-chrome)-1)] flex justify-center px-5 transition-[padding-inline-end] duration-(--duration-panel) ease-panel data-[panel-open=true]:pe-[calc(var(--side-panel-width)+32px)] max-sm:hidden"
       data-panel-open={sidePanel !== null}
     >
       <div
-        className="glass-pill group/pill pointer-events-auto relative grid h-(--player-pill-height) w-[min(668px,100%)] grid-cols-[184px_minmax(180px,427px)_minmax(57px,auto)] items-center rounded-pill px-4"
+        className="glass-pill group/pill pointer-events-auto relative grid h-(--player-pill-height) w-[min(var(--player-pill-max-width),90%)] grid-cols-[auto_minmax(180px,1fr)_auto] items-center rounded-pill px-[18px] text-white/85"
         role="region"
         aria-label="Player"
       >
-        <div className="flex items-center justify-between pr-2">
-          <button className={toggle} aria-label="Shuffle" aria-pressed={shuffle} onClick={toggleShuffle}>
-            <ShuffleIcon size={28} />
+        <div
+          // Apple's spacing: the five controls sit about 32px apart, centre to centre.
+          className="flex items-center gap-1 transition-opacity data-[idle=true]:opacity-50"
+          data-idle={!hasTrack || undefined}
+        >
+          <button
+            className={hasTrack ? toggle : `${control} size-7 text-primary`}
+            aria-label="Shuffle"
+            aria-pressed={shuffle}
+            onClick={toggleShuffle}
+          >
+            <ShuffleIcon size={24} />
           </button>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
             <button className={transport} disabled={!hasTrack} aria-label="Previous" onClick={previous}>
               <BackwardIcon size={26} />
             </button>
@@ -76,12 +85,12 @@ export function PlayerBar() {
             </button>
           </div>
           <button
-            className={toggle}
+            className={hasTrack ? toggle : `${control} size-7 text-primary`}
             aria-label={repeat === 'one' ? 'Repeat one' : repeat === 'all' ? 'Repeat all' : 'Repeat'}
             aria-pressed={repeat !== 'off'}
             onClick={cycleRepeat}
           >
-            {repeat === 'one' ? <RepeatOneIcon size={28} /> : <RepeatIcon size={28} />}
+            {repeat === 'one' ? <RepeatOneIcon size={24} /> : <RepeatIcon size={24} />}
           </button>
         </div>
 
@@ -100,7 +109,12 @@ export function PlayerBar() {
           <FavoriteButton videoId={videoId} className={fading} />
           {track && <TrackMenu track={track} className={fading} placement="above-end" />}
           {/* Always here: the panel itself says whether this track has lyrics, and from where. */}
-          <button className={fading} aria-label="Lyrics" aria-pressed={sidePanel === 'lyrics'} onClick={() => toggleSidePanel('lyrics')}>
+          <button
+            className={`${fading} ${hasTrack ? '' : 'pointer-events-none opacity-0'}`}
+            aria-label="Lyrics"
+            aria-pressed={sidePanel === 'lyrics'}
+            onClick={() => toggleSidePanel('lyrics')}
+          >
             {sidePanel === 'lyrics' ? <LyricsActiveIcon size={18} /> : <LyricsIcon size={18} />}
           </button>
           {canShowVideo && (
@@ -123,14 +137,14 @@ export function PlayerBar() {
             </button>
           )}
           <button
-            className={fading}
+            className={`${fading} ${hasTrack ? '' : 'pointer-events-none opacity-0'}`}
             aria-label="Up Next"
             aria-pressed={sidePanel === 'up-next'}
             onClick={() => toggleSidePanel('up-next')}
           >
             <UpNextIcon size={18} />
           </button>
-          <VolumeControl open={volumeOpen} onOpen={() => setVolumeOpen(true)} className={action} />
+          <VolumeControl open={volumeOpen} onOpen={() => setVolumeOpen(true)} className={`${action} opacity-95`} />
         </div>
       </div>
     </div>

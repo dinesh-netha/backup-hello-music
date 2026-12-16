@@ -63,16 +63,21 @@ export function SearchField({ initial, onSearch }: { initial: string; onSearch: 
       setValue(option.text);
       return onSearch(option.text);
     }
+    const searchedAndPlayed = (track: Track) =>
+      void import('@/recommend/signals').then((s) => s.recordSignal('search-play', track));
     if (option.kind === 'recent') {
       recordSong(option.track);
       playTrack(option.track);
+      if (window.location.pathname !== '/search') searchedAndPlayed(option.track);
       return;
     }
     const href = hrefFor(option.item);
     if (href) navigate(href);
     else {
-      recordSong(toTrack(option.item));
+      const track = toTrack(option.item);
+      recordSong(track);
       playTrack(option.item);
+      if (window.location.pathname !== '/search') searchedAndPlayed(track);
     }
   };
 

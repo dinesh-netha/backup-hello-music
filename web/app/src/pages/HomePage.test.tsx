@@ -128,6 +128,26 @@ vi.mock('@/data/music/api', async (importOriginal) => {
   };
 });
 
+// Language comes from recording-level metadata, never from the search keyword.
+// Here the "catalogue" knows each fixture song's language by its id.
+vi.mock('@/recommend/languageResolver', async () => {
+  const { profiles } = await import('@/recommend/profileStore');
+  const LANG: Record<string, 'telugu' | 'hindi' | 'english'> = { te: 'telugu', hi: 'hindi', en: 'english' };
+  const resolve = async (tracks: readonly Track[]) => {
+    for (const t of tracks) {
+      const lang = LANG[t.videoId.split('-')[0]!];
+      if (!lang) continue;
+      profiles.update(t, {
+        language: [{ value: lang, confidence: 0.92, source: 'itunes-genre', ref: 'fixture', at: Date.now() }],
+      });
+    }
+  };
+  return {
+    languageResolver: { resolve, pending: () => 0 },
+    resolvePlayingSong: async (t: Track) => resolve([t]),
+  };
+});
+
 vi.mock('@/extension/useExtension', async (importOriginal) => {
   const orig = await importOriginal<typeof import('@/extension/useExtension')>();
   return {

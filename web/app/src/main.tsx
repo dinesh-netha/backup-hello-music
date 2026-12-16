@@ -13,6 +13,9 @@ installLocalProxy();
 
 const router =createBrowserRouter(routes);
 
+// Listening teaches the recommendations: completes, early skips, replays.
+void import('@/recommend/behaviour').then((m) => m.startBehaviourTracking());
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>

@@ -142,8 +142,9 @@ export function Sidebar() {
   const setDrawerOpen = useUi((s) => s.setDrawerOpen);
   const update = useExtensionUpdate();
   const extension = useExtension();
-  // Served by the local server, which plays without the extension: no need to offer it.
-  const local = extension.state === 'present' && extension.extension.bridge.transport === 'local';
+  const needsBrowserExtension =
+    extension.state === 'missing' ||
+    (extension.state === 'present' && extension.extension.bridge.transport === 'local');
   const signedIn = useSignedIn();
   const spotifySignedIn = useSpotifySignedIn();
   const close = () => setDrawerOpen(false);
@@ -169,20 +170,22 @@ export function Sidebar() {
         </div>
         <div className="flex flex-col gap-2 pt-3 pr-3 pb-5 pl-5">
           <ConnectionStatusPill onNavigate={close} />
-          {!local && (
-            <PrefetchNavLink to="/extension" className={item} onClick={close}>
-              {/* Chrome's own toolbar glyph for extensions (Material "extension"). */}
-              <span className={icon}>
-                <MdOutlineExtension size={18} />
+          <PrefetchNavLink to="/extension" className={item} onClick={close}>
+            {/* Chrome's own toolbar glyph for extensions (Material "extension"). */}
+            <span className={icon}>
+              <MdOutlineExtension size={18} />
+            </span>
+            <span className={navLabel}>Hello Music Extension</span>
+            {update.state === 'available' ? (
+              <span className="ml-auto rounded-[10px] bg-key px-[7px] py-0.5 type-subhead-emphasized text-white" title={`Version ${update.latest.version} is available`}>
+                Update
               </span>
-              <span className={navLabel}>Hello Music Extension</span>
-              {update.state === 'available' && (
-                <span className="ml-auto rounded-[10px] bg-key px-[7px] py-0.5 type-subhead-emphasized text-white" title={`Version ${update.latest.version} is available`}>
-                  Update
-                </span>
-              )}
-            </PrefetchNavLink>
-          )}
+            ) : needsBrowserExtension ? (
+              <span className="ml-auto rounded-[10px] bg-key px-[7px] py-0.5 type-subhead-emphasized text-white" title="Install the Hello Music browser extension">
+                Install
+              </span>
+            ) : null}
+          </PrefetchNavLink>
           <AccountButton />
           <div className="flex items-center justify-between">
             {config.androidAppUrl ? (

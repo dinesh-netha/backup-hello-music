@@ -1,4 +1,5 @@
 import type { Track } from '@/data/music/types';
+import type { SongFilter } from '@/recommend/types';
 
 /**
  * The three-tier queue's rules, as plain list edits: a port of
@@ -23,6 +24,11 @@ export interface QueueSource {
   title: string;
   type: QueueSourceType;
   id?: string | null;
+  /**
+   * The language/mood filter of the list this came from (a Mood Album, a
+   * language row, an AutoPlay station). AutoPlay after it keeps the same filter.
+   */
+  filter?: SongFilter | null;
 }
 
 export interface QueueEntry {

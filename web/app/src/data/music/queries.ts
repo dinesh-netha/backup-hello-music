@@ -264,6 +264,8 @@ export function useSetLiked() {
     onMutate: ({ videoId, liked }) => {
       const previous = queryClient.getQueryData<LikeStatus>(likeKey(videoId));
       queryClient.setQueryData<LikeStatus>(likeKey(videoId), liked ? 'LIKE' : 'INDIFFERENT');
+      // A like teaches Home and Up Next (+5).
+      if (liked) void import('@/recommend/signals').then((s) => s.recordSignal('like', videoId));
       return { previous };
     },
     onError: (_error, { videoId }, context) => queryClient.setQueryData(likeKey(videoId), context?.previous),
@@ -310,6 +312,10 @@ export function usePlaylistOptions(videoId: string, enabled: boolean) {
 export function useAddToPlaylist() {
   return useMutation({
     mutationFn: ({ playlistId, videoId }: { playlistId: string; videoId: string }) => addToPlaylist(playlistId, videoId),
+    onSuccess: (_data, { videoId }) => {
+      // Saving a song to a playlist teaches Home and Up Next (+4).
+      void import('@/recommend/signals').then((s) => s.recordSignal('playlist-add', videoId));
+    },
     onSettled: (_data, _error, { playlistId }) => {
       void queryClient.invalidateQueries({ queryKey: ['music', 'playlist', playlistId] });
       void queryClient.invalidateQueries({ queryKey: ['music', 'playlist', `VL${playlistId.replace(/^VL/, '')}`] });

@@ -14,8 +14,8 @@ import { useMemo, useState } from 'react';
 import { PlayIcon } from '@/components/icons/Transport';
 import { shelfHeader, shelfSection } from '@/components/shelf';
 import { MOOD_ALBUMS, type MoodAlbum, type MoodId } from '@/data/music/moodDiscovery';
-import { useLanguageMoodSongs } from '@/data/music/queries';
 import type { Track } from '@/data/music/types';
+import { MOOD_ALBUM_SIZE, useMoodAlbumSongs } from '@/recommend/useRecommendedLists';
 import type { LanguageId } from '@/state/language';
 import { usePlayer } from '@/state/player';
 import { Artwork } from './Artwork';
@@ -91,6 +91,18 @@ function MoodSongRow({
         track={track}
         className="grid size-7 flex-none place-items-center rounded-full text-secondary opacity-0 transition-opacity duration-150 hover:bg-quaternary hover:text-primary group-hover/song:opacity-100 focus-visible:opacity-100 data-open:opacity-100 max-sm:opacity-100"
       />
+    </div>
+  );
+}
+
+function SongRowPlaceholder() {
+  return (
+    <div className="flex items-center gap-3 border-b border-divider/50 px-2 py-2 last:border-b-0" aria-hidden="true">
+      <div className="size-12 flex-none animate-pulse rounded-[8px] bg-quinary" />
+      <div className="flex flex-1 flex-col gap-1.5">
+        <div className="h-3.5 w-3/4 animate-pulse rounded bg-quinary" />
+        <div className="h-3 w-1/2 animate-pulse rounded bg-quinary" />
+      </div>
     </div>
   );
 }
@@ -186,16 +198,26 @@ export function LanguageMoodAlbums({
     [activeMoodId],
   );
 
-  const moodQuery = useLanguageMoodSongs(selected, activeMoodId, activeMoodId !== null);
-  const tracks = moodQuery.data ?? [];
+  // Only songs whose language is the selected one AND whose mood is the album's.
+  const moodSongs = useMoodAlbumSongs(selected, activeMoodId);
+  const tracks = moodSongs.tracks;
+  // Playing the album carries its filter, so AutoPlay after it stays in the same language and mood.
+  const source = {
+    title: activeMood ? `${languageLabel} · ${activeMood.title}` : languageLabel,
+    type: 'home' as const,
+    filter: moodSongs.filter,
+  };
 
+  // While songs are still being confirmed, the empty slots of the 5 | 5 | 5 grid hold placeholders.
+  const filling = moodSongs.loading && tracks.length > 0 && tracks.length < MOOD_ALBUM_SIZE;
   const columns = useMemo(() => {
-    const cols: { tracks: Track[]; startIdx: number }[] = [];
-    for (let start = 0; start < tracks.length; start += 5) {
-      cols.push({ tracks: tracks.slice(start, start + 5), startIdx: start });
+    const slots: (Track | null)[] = [...tracks, ...Array.from({ length: filling ? MOOD_ALBUM_SIZE - tracks.length : 0 }, () => null)];
+    const cols: { tracks: (Track | null)[]; startIdx: number }[] = [];
+    for (let start = 0; start < slots.length; start += 5) {
+      cols.push({ tracks: slots.slice(start, start + 5), startIdx: start });
     }
     return cols;
-  }, [tracks]);
+  }, [tracks, filling]);
 
   return (
     <section className={shelfSection} aria-label={`${languageLabel} Mood Albums`} data-language-mood-albums>
@@ -231,17 +253,18 @@ export function LanguageMoodAlbums({
                 {languageLabel} · {activeMood.title}
               </h3>
               <span className="type-[500_12px/16px] text-secondary">{activeMood.subtitle}</span>
+              {filling && (
+                <span className="type-[500_12px/16px] text-tertiary" aria-live="polite">
+                  Finding more {languageLabel} songs…
+                </span>
+              )}
             </div>
             <div className="flex items-center gap-2">
               {tracks.length > 0 && (
                 <button
                   type="button"
-                  onClick={() =>
-                    playList(tracks, 0, {
-                      source: { title: `${languageLabel} · ${activeMood.title}`, type: 'home' },
-                    })
-                  }
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-key-bg px-3.5 py-1.5 type-[600_12px/15px] text-white transition-opacity hover:opacity-90 active:scale-95"
+                  onClick={() => playList(tracks, 0, { source })}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-[6px] px-2 py-1 type-[600_12px/15px] text-key transition-colors hover:bg-quinary active:scale-95"
                 >
                   <PlayIcon size={12} />
                   <span>Play All</span>
@@ -251,14 +274,14 @@ export function LanguageMoodAlbums({
                 type="button"
                 aria-label="Close mood songs"
                 onClick={() => setActiveMoodId(null)}
-                className="grid size-7 cursor-pointer place-items-center rounded-full text-secondary transition-colors hover:bg-quinary hover:text-primary"
+                className="grid size-7 cursor-pointer place-items-center rounded-[6px] text-secondary transition-colors hover:bg-quinary hover:text-primary"
               >
                 <X size={15} />
               </button>
             </div>
           </div>
 
-          {moodQuery.isLoading ? (
+          {moodSongs.loading && tracks.length === 0 ? (
             <div className="grid grid-cols-1 gap-x-6 gap-y-2 md:grid-cols-2 lg:grid-cols-3" aria-busy="true">
               {Array.from({ length: 15 }).map((_, i) => (
                 <div key={i} className="flex items-center gap-3 py-2">
@@ -276,16 +299,13 @@ export function LanguageMoodAlbums({
                 <div key={colIdx} className="flex min-w-0 flex-col lg:px-4 lg:first:pl-0 lg:last:pr-0">
                   {col.tracks.map((track, rowIdx) => {
                     const globalIdx = col.startIdx + rowIdx;
+                    if (!track) return <SongRowPlaceholder key={`slot-${globalIdx}`} />;
                     return (
                       <MoodSongRow
                         key={track.videoId}
                         track={track}
                         isActive={playingVideoId === track.videoId}
-                        onPlay={() =>
-                          playList(tracks, globalIdx, {
-                            source: { title: `${languageLabel} · ${activeMood.title}`, type: 'home' },
-                          })
-                        }
+                        onPlay={() => playList(tracks, globalIdx, { source })}
                       />
                     );
                   })}
@@ -294,7 +314,7 @@ export function LanguageMoodAlbums({
             </div>
           ) : (
             <p className="py-4 type-callout text-secondary">
-              No {languageLabel} {activeMood.title.toLowerCase()} songs found right now.
+              No songs confirmed as {languageLabel} {activeMood.title.toLowerCase()} yet.
             </p>
           )}
         </div>

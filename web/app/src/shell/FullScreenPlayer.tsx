@@ -43,7 +43,6 @@ import { UpNext } from './UpNext';
 import { MixWindowHighlight, NerdStats } from './NerdStats';
 import { useScrubber } from './useScrubber';
 import { VideoQuality } from './VideoQuality';
-import { InlineVolumeBar } from './VolumeControl';
 
 function useBrowserFullScreen(): boolean {
   return useSyncExternalStore(
@@ -99,7 +98,7 @@ function Scrubber({ glass = false }: { glass?: boolean }) {
 }
 
 const transportButton =
-  'grid place-items-center rounded-full transition-[background-color,scale,color] duration-100 ease-in enabled:hover:bg-quinary enabled:active:scale-90 disabled:opacity-40';
+  'grid place-items-center rounded-[8px] transition-[background-color,scale,color] duration-100 ease-in enabled:hover:bg-quinary enabled:active:scale-90 disabled:opacity-40';
 // Shuffle and repeat, when on: full white on the mesh, where red would clash.
 const toggle = `${transportButton} size-9 text-tertiary aria-pressed:text-primary`;
 const skip = `${transportButton} size-14 text-primary`;
@@ -162,8 +161,8 @@ function Transport({ glass = false }: { glass?: boolean }) {
 
 // Close, browser full screen, the column toggles and the speaker, in the corners.
 const chromeButton =
-  'grid size-8 place-items-center rounded-full text-secondary transition-[background-color,color] duration-100 ease-in hover:bg-quinary hover:text-primary';
-const chrome = `absolute z-1 ${chromeButton}`;
+  'grid size-10 place-items-center rounded-[8px] text-secondary transition-[background-color,color] duration-100 ease-in hover:bg-quinary hover:text-primary';
+const chrome = `absolute z-10 ${chromeButton}`;
 const actionButton =
   'inline-flex h-8 items-center gap-1.5 rounded-[8px] px-2 type-[600_12px/15px] text-secondary transition-[background-color,color,transform] duration-150 ease-in hover:bg-quinary hover:text-primary active:scale-95 max-sm:px-1.5 max-sm:type-[600_11px/14px]';
 const artworkLayer = 'absolute inset-0 size-full rounded-[inherit] object-cover opacity-0 transition-opacity duration-300 ease-in';
@@ -203,7 +202,8 @@ export function FullScreenPlayer() {
   // The right-hand column: Lyrics, Song Information, Up Next, or nothing.
   // Opens on the cover alone, as Apple Music's full-screen player does; panels are a tap away.
   const [panel, setPanel] = useState<'lyrics' | 'info' | 'queue' | null>(null);
-  const [idle, setIdle] = useState(false);
+  const [controlsHidden, setControlsHidden] = useState(false);
+  const manuallyHidden = useRef(false);
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastWakeAt = useRef(0);
   const browserFullScreen = useBrowserFullScreen();
@@ -220,21 +220,43 @@ export function FullScreenPlayer() {
     setPanel((on) => (on === p ? null : p));
   };
 
-  const wake = useCallback(() => {
-    const now = performance.now();
-    setIdle((prev) => (prev ? false : prev));
-    // Throttle timer churn on high-frequency pointer moves over 4K / 120 FPS video.
-    if (now - lastWakeAt.current < 250 && idleTimer.current !== null) return;
-    lastWakeAt.current = now;
+  const scheduleAutoHide = useCallback(() => {
     if (idleTimer.current) clearTimeout(idleTimer.current);
-    idleTimer.current = setTimeout(() => setIdle(true), IDLE_MS);
+    idleTimer.current = setTimeout(() => {
+      manuallyHidden.current = false;
+      setControlsHidden(true);
+    }, IDLE_MS);
   }, []);
+
+  const wake = useCallback(
+    (force = false) => {
+      if (!force && manuallyHidden.current) return;
+      manuallyHidden.current = false;
+      const now = performance.now();
+      setControlsHidden((prev) => (prev ? false : prev));
+      // Throttle timer churn on high-frequency pointer moves over 4K / 120 FPS video.
+      if (now - lastWakeAt.current < 250 && idleTimer.current !== null) return;
+      lastWakeAt.current = now;
+      scheduleAutoHide();
+    },
+    [scheduleAutoHide],
+  );
+
+  const hideNow = useCallback(() => {
+    if (idleTimer.current) {
+      clearTimeout(idleTimer.current);
+      idleTimer.current = null;
+    }
+    manuallyHidden.current = true;
+    setControlsHidden(true);
+  }, []);
+
   useEffect(() => {
-    wake();
+    scheduleAutoHide();
     return () => {
       if (idleTimer.current) clearTimeout(idleTimer.current);
     };
-  }, [wake]);
+  }, [scheduleAutoHide]);
 
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
@@ -280,28 +302,48 @@ export function FullScreenPlayer() {
   const column = showLyrics || showInfo || showQueue;
   // A music video on its own fills the window.
   const theater = video && !column;
-  // ...and hides the controls and the pointer while it plays undisturbed.
-  const hidden = theater && playing && idle ? ' pointer-events-none opacity-0' : '';
-  const corner = `${chrome} transition-[background-color,color,opacity] duration-300${hidden}`;
+  const activeAutoHide = theater && playing;
+  const isHidden = theater && controlsHidden && (manuallyHidden.current || activeAutoHide);
+  const hidden = isHidden ? ' pointer-events-none opacity-0' : '';
+  const corner = `${chrome} transition-[background-color,color,opacity] duration-[250ms] ease-out${hidden}`;
 
   return (
     <div
       // Over everything but menus and dialogs, which portal above it. The on-dark colours come from tokens.css (data-full-screen).
       // --art, the artwork's side: the centrepiece, 550–650px on a desktop (600px at 1440×900), a little
       // smaller beside the lyrics, and never taller than the screen leaves room for under it.
-      className={`fixed inset-0 z-[calc(var(--z-contextual-menus)-2)] isolate animate-enter overflow-hidden text-primary motion-reduce:[animation-name:fade-in] max-md:[--art:min(88vw,calc(100dvh-300px),540px)] ${
+      className={`fixed inset-0 z-[calc(var(--z-contextual-menus)-2)] isolate animate-enter overflow-hidden text-primary motion-reduce:[animation-name:fade-in] max-md:[--art:min(88vw,calc(100dvh-280px),540px)] ${
         // Fill the available height up to the compact controls + bottom volume bar underneath without clipping.
-        column ? '[--art:min(40vw,calc(100dvh-252px),620px)]' : '[--art:min(56vw,calc(100dvh-238px),800px)]'
+        column ? '[--art:min(42vw,calc(100dvh-230px),640px)]' : '[--art:min(58vw,calc(100dvh-190px),840px)]'
       }`}
       role="dialog"
       aria-modal="true"
       aria-label="Now Playing"
       data-full-screen
       data-paused={!playing || undefined}
-      onPointerMove={wake}
-      onPointerDown={wake}
-      onKeyDown={wake}
-      style={theater && playing && idle ? { cursor: 'none' } : undefined}
+      onPointerMove={(e) => {
+        if (e.pointerType === 'touch') return;
+        if (activeAutoHide) wake(false);
+      }}
+      onPointerDown={(e) => {
+        if (!theater) return;
+        const target = e.target as HTMLElement | null;
+        if (
+          target?.closest(
+            'button, a, input, select, [role="slider"], [role="button"], [role="menu"], [role="menuitem"], am-lyrics, [data-lyrics-panel], [data-queue-panel], [data-info-panel]',
+          )
+        ) {
+          if (activeAutoHide) wake(true);
+          return;
+        }
+        if (isHidden) {
+          wake(true);
+        } else {
+          hideNow();
+        }
+      }}
+      onKeyDown={() => wake(true)}
+      style={activeAutoHide && isHidden ? { cursor: 'none' } : undefined}
     >
       {/* Exclusive floating-titles wave backdrop ONLY for "Arz Kiya Hai – Anuv Jain (Coke Studio Bharat)" when Lyrics are not open; all other songs (and Lyrics view) keep DynamicAlbumBackground. */}
       {isExclusiveArz && !showLyrics ? (
@@ -317,6 +359,12 @@ export function FullScreenPlayer() {
           className={theater ? 'invisible' : undefined}
         />
       )}
+      {!theater && (
+        <div
+          className="glass-stage pointer-events-none absolute inset-0 -z-1 transition-opacity duration-300"
+          aria-hidden="true"
+        />
+      )}
       {videoRequested && !column && (
         <div
           className={`absolute inset-0 transition-opacity duration-400 ease-out ${
@@ -328,11 +376,11 @@ export function FullScreenPlayer() {
       )}
 
       <button ref={close} className={`${corner} top-4 left-5`} aria-label="Close" onClick={() => setFullScreen(false)}>
-        <X size={20} />
+        <X size={24} />
       </button>
       {/* The music video's quality, just inside the full-screen button. */}
       {video && (
-        <VideoQuality className={`absolute top-[18px] z-1${hidden}${document.fullscreenEnabled ? ' right-15' : ' right-5'}`} />
+        <VideoQuality className={`absolute top-[18px] z-10 transition-opacity duration-[250ms] ease-out${hidden}${document.fullscreenEnabled ? ' right-16' : ' right-5'}`} />
       )}
       {document.fullscreenEnabled && (
         <button
@@ -340,7 +388,7 @@ export function FullScreenPlayer() {
           aria-label={browserFullScreen ? 'Exit full screen' : 'Enter full screen'}
           onClick={toggleBrowserFullScreen}
         >
-          {browserFullScreen ? <Minimize size={18} /> : <Maximize size={18} />}
+          {browserFullScreen ? <Minimize size={22} /> : <Maximize size={22} />}
         </button>
       )}
 
@@ -348,8 +396,8 @@ export function FullScreenPlayer() {
       <div
         className={
           theater
-            ? `absolute inset-x-0 bottom-0 flex justify-center bg-[linear-gradient(to_top,rgb(0_0_0/0.55),rgb(0_0_0/0.2)_55%,transparent)] px-6 pt-28 pb-16 transition-opacity duration-300 max-sm:px-4 max-sm:pb-14${hidden}`
-            : `grid h-full items-center justify-center gap-x-[clamp(40px,6vw,120px)] px-[clamp(24px,6vw,120px)] ${column ? 'py-10' : 'py-3'} max-md:px-6 max-md:pb-18 ${
+            ? `absolute inset-x-0 bottom-0 z-1 flex justify-center bg-[linear-gradient(to_top,rgb(0_0_0/0.55),rgb(0_0_0/0.2)_55%,transparent)] px-6 pt-28 pb-16 transition-opacity duration-[250ms] ease-out max-sm:px-4 max-sm:pb-14${hidden}`
+            : `relative z-1 grid h-full items-center justify-center gap-x-[clamp(40px,6vw,120px)] px-[clamp(24px,6vw,120px)] ${column ? 'py-10' : 'py-3'} max-md:px-6 max-md:pb-18 ${
                 column
                   ? 'grid-cols-[var(--art)_minmax(0,34vw)] max-md:grid-cols-[minmax(0,1fr)] max-md:grid-rows-[minmax(0,1fr)_auto] max-md:items-stretch max-md:gap-y-4'
                   : 'grid-cols-[var(--art)]'
@@ -365,38 +413,17 @@ export function FullScreenPlayer() {
           }
           aria-label="Player"
         >
-          {/* Album artwork stays constant in place and lifts into a floating elevation while playing (settling gently when paused). */}
+          {/* Album artwork stays constant and flat like paper, regardless of play/pause state. */}
           <div
-            className={`relative w-(--art) rounded-[12px] transition-[transform] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none${
-              video ? ' aspect-video overflow-hidden bg-black' : playing ? ' aspect-square scale-100' : ' aspect-square scale-[0.94]'
+            className={`relative w-(--art) rounded-[12px]${
+              video ? ' aspect-video overflow-hidden bg-black' : ' aspect-square scale-100'
             }${column && !videoRequested ? ' max-md:hidden' : ''}${column && videoRequested ? ' max-md:w-full max-md:max-h-[28dvh]' : ''}${theater ? ' hidden' : ''}`}
-            data-floating={(!video && playing) || undefined}
           >
-            {nowPlaying.artworkUrl && (
-              <img
-                key={`glow-${nowPlaying.artworkUrl}`}
-                // The radiosity glow underneath gives the constant artwork a lifted, floating depth.
-                className={`${artworkLayer} -z-1 transition-[opacity,transform] duration-500 ease-out saturate-200 ${
-                  playing
-                    ? 'translate-y-5 scale-95 blur-[36px] data-loaded:opacity-55'
-                    : 'translate-y-2 scale-90 blur-[24px] data-loaded:opacity-30'
-                }`}
-                src={artworkAtPixels(nowPlaying.artworkUrl, 60)}
-                alt=""
-                referrerPolicy="no-referrer"
-                decoding="async"
-                onLoad={(e) => e.currentTarget.setAttribute('data-loaded', '')}
-              />
-            )}
             {/* Single source of truth: exact same track artwork as the normal and mini players, at full original resolution. */}
             <AlbumArtwork
               videoId={videoId}
               artworkUrl={nowPlaying.artworkUrl}
-              className={`absolute inset-0 rounded-[inherit] transition-shadow duration-500 ease-out ${
-                playing
-                  ? 'shadow-[0_14px_34px_-6px_rgb(0_0_0/0.55),0_40px_90px_-14px_rgb(0_0_0/0.78)]'
-                  : 'shadow-[0_4px_14px_-2px_rgb(0_0_0/0.35),0_14px_32px_-10px_rgb(0_0_0/0.48)]'
-              }`}
+              className="absolute inset-0 rounded-[inherit] shadow-none"
             />
             {videoRequested && column && (
               <VideoSurface
@@ -405,6 +432,7 @@ export function FullScreenPlayer() {
             )}
           </div>
 
+          <div className={`transition-opacity duration-[250ms] ease-out${theater ? '' : hidden}`}>
           <div className={`relative z-1 flex items-center gap-2.5${theater ? '' : ' mt-[clamp(10px,1.6vh,18px)]'}${column ? ' max-md:mt-0' : ''}`}>
             {/* As the mini player's: the title opens the album, each credited name its artist. */}
             <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -437,17 +465,13 @@ export function FullScreenPlayer() {
             </div>
             <FavoriteButton
               videoId={nowPlaying.videoId}
-              className={`grid size-7 flex-none place-items-center rounded-full ${
-                video ? 'bg-white/12 text-white/75 [backdrop-filter:blur(12px)] hover:bg-white/20 hover:text-white' : 'bg-quinary text-primary hover:bg-quaternary'
-              }`}
+              className="grid size-7 flex-none place-items-center rounded-[8px] text-primary transition-colors hover:bg-quinary"
               size={16}
             />
             {track && (
               <TrackMenu
                 track={track}
-                className={`grid size-7 flex-none place-items-center rounded-full ${
-                  video ? 'bg-white/12 text-white/75 [backdrop-filter:blur(12px)] hover:bg-white/20 hover:text-white' : 'bg-quinary text-primary hover:bg-quaternary'
-                }`}
+                className="grid size-7 flex-none place-items-center rounded-[8px] text-primary transition-colors hover:bg-quinary"
                 placement="above-end"
               />
             )}
@@ -455,22 +479,23 @@ export function FullScreenPlayer() {
 
           <Scrubber glass={video} />
           <Transport glass={video} />
-          <InlineVolumeBar glass={video} className="mt-[clamp(6px,1vh,12px)]" />
+          </div>
         </section>
 
         {showLyrics && (
-          <section className="flex min-h-0 animate-fade-in self-stretch" aria-label="Lyrics">
+          <section data-lyrics-panel className="flex min-h-0 animate-fade-in self-stretch" aria-label="Lyrics">
             <LyricsPanel variant="full" />
           </section>
         )}
         {showInfo && (
-          <section className="flex min-h-0 animate-fade-in self-stretch" aria-label="Song Information">
+          <section data-info-panel className="flex min-h-0 animate-fade-in self-stretch" aria-label="Song Information">
             <SongInfoPanel />
           </section>
         )}
         {showQueue && (
           // Up Next in the right-hand column: the side panel's list, laid out as a column.
           <section
+            data-queue-panel
             className="flex min-h-0 animate-fade-in flex-col self-stretch [mask-image:linear-gradient(180deg,#000_calc(100%-80px),transparent)]"
             aria-label="Up Next"
           >
@@ -481,7 +506,7 @@ export function FullScreenPlayer() {
 
       {/* [ Lyrics ] [ Convert to Video / Show Album Art ] action bar */}
       <div
-        className={`absolute bottom-5 left-5 z-1 flex items-center gap-2 transition-opacity duration-300 max-sm:bottom-4 max-sm:left-3 max-sm:gap-1.5${hidden}`}
+        className={`absolute bottom-5 left-5 z-10 flex items-center gap-2 transition-opacity duration-[250ms] ease-out max-sm:bottom-4 max-sm:left-3 max-sm:gap-1.5${hidden}`}
         data-player-mode-bar
       >
         <button
@@ -539,7 +564,7 @@ export function FullScreenPlayer() {
         )}
       </div>
       {/* Up Next toggle in the bottom-right corner; volume sits directly below transport. */}
-      <div className={`absolute right-5 bottom-5 z-1 flex items-center transition-opacity duration-300${hidden}`}>
+      <div className={`absolute right-5 bottom-5 z-10 flex items-center transition-opacity duration-[250ms] ease-out${hidden}`}>
         <button
           className={`${chromeButton} aria-pressed:text-primary`}
           aria-label="Up Next"

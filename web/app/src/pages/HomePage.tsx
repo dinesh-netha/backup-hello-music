@@ -6,6 +6,8 @@ import { CinematicComposersShowcase } from '@/components/music/CinematicComposer
 import { LanguageMoodAlbums } from '@/components/music/LanguageMoodAlbums';
 import { SearchField } from '@/components/music/SearchField';
 import { SongDiscoveryShelf } from '@/components/music/SongDiscoveryShelf';
+import { TasteOnboarding } from '@/components/music/TasteOnboarding';
+import { usePersonalHome } from '@/recommend/usePersonalHome';
 import { UnifiedCinematicLanguageSelector } from '@/components/music/UnifiedCinematicLanguageSelector';
 import { LoadError, LoadMoreError, NeedsExtension } from '@/components/music/States';
 import {
@@ -56,14 +58,22 @@ export default function HomePage() {
     return extractIndividualSongsFromShelves(shelves);
   }, [home.data]);
 
-  const needsAllSupplement = isAllLanguages && !!home.data && mixedHomeSongs.length < MIN_HOME_SONGS_BEFORE_SUPPLEMENT;
-  const languageFeed = useLanguageDiscovery(selected, !isAllLanguages || needsAllSupplement);
+  // Personalised rows, built only from songs whose language is confirmed. Null for a
+  // new listener on All Languages, who gets YouTube's own Home until their taste is known.
+  const personal = usePersonalHome(selected);
+  const usePersonal = personal.rows !== null;
+  const forYouRows = personal.rows?.filter((r) => r.id.startsWith('for-you')) ?? [];
+  const discoverRows = personal.rows?.filter((r) => !r.id.startsWith('for-you')) ?? [];
+
+  const needsAllSupplement =
+    !usePersonal && isAllLanguages && !!home.data && mixedHomeSongs.length < MIN_HOME_SONGS_BEFORE_SUPPLEMENT;
+  const languageFeed = useLanguageDiscovery(selected, needsAllSupplement);
 
   const sentinel = useRef<HTMLDivElement>(null);
 
   // In All Languages mode, continue loading additional Home pages to grow Discover More with individual songs.
   useEffect(() => {
-    if (!isAllLanguages) return;
+    if (!isAllLanguages || usePersonal) return;
     const el = sentinel.current;
     if (!el || !home.hasNextPage || home.isFetchNextPageError) return;
     const observer = new IntersectionObserver(
@@ -74,15 +84,12 @@ export default function HomePage() {
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, [isAllLanguages, home.hasNextPage, home.isFetchingNextPage, home.isFetchNextPageError, home.fetchNextPage]);
+  }, [isAllLanguages, usePersonal, home.hasNextPage, home.isFetchingNextPage, home.isFetchNextPageError, home.fetchNextPage]);
 
   const sections = useMemo(() => {
-    if (!isAllLanguages) {
-      return languageFeed.data ?? null;
-    }
-    if (!home.data) return null;
+    if (usePersonal || !home.data) return null;
     return partitionMixedHomeSongs(mixedHomeSongs, needsAllSupplement ? languageFeed.data : null);
-  }, [isAllLanguages, languageFeed.data, home.data, mixedHomeSongs, needsAllSupplement]);
+  }, [usePersonal, languageFeed.data, home.data, mixedHomeSongs, needsAllSupplement]);
 
   if (missing) {
     return (
@@ -93,18 +100,20 @@ export default function HomePage() {
     );
   }
 
-  const isLoading = isAllLanguages
-    ? !home.data || (needsAllSupplement && languageFeed.isLoading && mixedHomeSongs.length === 0)
-    : languageFeed.isLoading && !languageFeed.data;
+  const isLoading = usePersonal
+    ? personal.loading
+    : !home.data || (needsAllSupplement && languageFeed.isLoading && mixedHomeSongs.length === 0);
 
-  const activeError = isAllLanguages ? (home.isError && !home.data ? home.error : null) : languageFeed.isError && !languageFeed.data ? languageFeed.error : null;
+  const activeError = usePersonal ? null : home.isError && !home.data ? home.error : null;
 
   const retryActive = () => {
-    if (isAllLanguages) void home.refetch();
-    else void languageFeed.refetch();
+    if (usePersonal) personal.refresh();
+    else void home.refetch();
   };
 
-  const hasSongs = totalSongsInSections(sections) > 0;
+  const hasSongs = usePersonal
+    ? (personal.rows ?? []).some((r) => r.tracks.length > 0)
+    : totalSongsInSections(sections) > 0;
 
   return (
     <>
@@ -121,6 +130,8 @@ export default function HomePage() {
       </div>
 
       <CinematicComposersShowcase onOpenExplorer={() => setExploreOpen(true)} />
+
+      <TasteOnboarding />
 
       {activeError ? (
         <LoadError error={activeError} onRetry={retryActive} />
@@ -167,6 +178,16 @@ export default function HomePage() {
             <LanguageMoodAlbums selected={selected} languageLabel={languageLabel} />
           )}
 
+          {forYouRows.map((row) => (
+            <SongDiscoveryShelf
+              key={row.id}
+              title={row.title.split(' · ')[0]!}
+              subtitle={row.title.split(' · ')[1] ?? null}
+              tracks={row.tracks}
+              source={{ title: row.title, type: 'home', filter: row.filter }}
+            />
+          ))}
+
           {sections && sections.madeForYou.length > 0 && (
             <SongDiscoveryShelf
               title="Made for You"
@@ -202,12 +223,24 @@ export default function HomePage() {
               source={{ title: `Popular Right Now${languageLabel ? ` • ${languageLabel}` : ''}`, type: 'home' }}
             />
           )}
+
+          {discoverRows.map((row) => (
+            <SongDiscoveryShelf
+              key={row.id}
+              title={row.title.split(' · ')[0]!}
+              subtitle={row.title.split(' · ')[1] ?? null}
+              tracks={row.tracks}
+              source={{ title: row.title, type: 'home', filter: row.filter }}
+            />
+          ))}
         </div>
       )}
 
-      {isAllLanguages && <div ref={sentinel} />}
-      {isAllLanguages && home.isFetchingNextPage && <ShelfSkeleton kind="square" />}
-      {isAllLanguages && home.isFetchNextPageError && <LoadMoreError onRetry={() => void home.fetchNextPage()} />}
+      {isAllLanguages && !usePersonal && <div ref={sentinel} />}
+      {isAllLanguages && !usePersonal && home.isFetchingNextPage && <ShelfSkeleton kind="square" />}
+      {isAllLanguages && !usePersonal && home.isFetchNextPageError && (
+        <LoadMoreError onRetry={() => void home.fetchNextPage()} />
+      )}
     </>
   );
 }

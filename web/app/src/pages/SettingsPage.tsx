@@ -141,7 +141,7 @@ export default function SettingsPage() {
           <CanvasToggle />
         </section>
 
-        <h2 className={settingsUi.sectionHeader}>Apple Music</h2>
+        <h2 className={settingsUi.sectionHeader}>Hello Music</h2>
         <section className={settingsUi.group}>
           <div className={settingsUi.integration}>
             <Glyph Icon={SiApplemusic} color="#fa2d48" />
@@ -150,7 +150,7 @@ export default function SettingsPage() {
           </div>
           <AppleMusicToggles />
         </section>
-        <p className={settingsUi.footer}>From Apple Music’s public pages. No Apple Music account or sign-in needed.</p>
+        <p className={settingsUi.footer}>From Hello Music’s public pages. No Hello Music account or sign-in needed.</p>
 
         <h2 className={settingsUi.sectionHeader}>Listen Together</h2>
         <section className={settingsUi.group}>

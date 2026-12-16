@@ -24,6 +24,8 @@ export function playTrack(item: Track | MusicItem, fallbackArtwork?: string | nu
   const track = toTrack(item, fallbackArtwork);
   if (typeof window !== 'undefined' && window.location.pathname === '/search') {
     useRecentSearches.getState().recordSong(track);
+    // Searched for and played (+2).
+    void import('@/recommend/signals').then((s) => s.recordSignal('search-play', track));
   }
   usePlayer.getState().playTrack(track, source ?? { title: track.title, type: 'other' });
 }

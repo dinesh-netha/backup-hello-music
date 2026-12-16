@@ -120,7 +120,8 @@ registerExitVideoHandoff(() => {
   const videoTime = Number.isFinite(video.currentTime) ? video.currentTime : 0;
   const wasPlaying = !video.paused;
 
-  // Strictly stop & mute video BEFORE resuming separate audio (zero duplicate audio)
+  // Hand ownership back to <audio> BEFORE pausing <video>, so <video>'s pause event doesn't overwrite player status.
+  useVideo.setState({ videoOwnsPlayback: false });
   video.muted = true;
   if (!video.paused) video.pause();
 
@@ -717,6 +718,11 @@ async function handoffToNativeVideoAudio(
   const targetVideoSec = computeTargetVideoTime(liveAudioSec, syncOffsetSec, videoDur);
 
   // Stop & mute separate audio source immediately so only the official video produces sound
+  // Claim video ownership BEFORE pausing <audio>, so <audio>'s pause event doesn't flash 'paused' in the UI.
+  useVideo.setState({
+    videoId: useVideo.getState().availableVideoId ?? useVideo.getState().videoId,
+    videoOwnsPlayback: true,
+  });
   audio.muted = true;
   if (!audio.paused) audio.pause();
 

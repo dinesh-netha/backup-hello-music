@@ -295,4 +295,37 @@ describe('Album-first video state & Convert to Video controls', () => {
 
     registerExitVideoHandoff(null);
   });
+
+  it('shows "playing" when the video takes over while running, even though the audio hand-off reported a pause', () => {
+    const video = getVideoElement();
+    // The video is already running (it started during the hand-off, before it owned playback).
+    video.src = 'blob:test-video';
+    Object.defineProperty(video, 'paused', { configurable: true, get: () => false });
+    Object.defineProperty(video, 'readyState', { configurable: true, get: () => 4 });
+
+    // The audio element's pause during the hand-off left the player saying "paused".
+    usePlayer.setState({ nowPlaying: SONG_WITH_VIDEO, status: 'paused' });
+    useVideo.setState({
+      availableVideoId: SONG_WITH_VIDEO.videoId,
+      videoId: SONG_WITH_VIDEO.videoId,
+      mode: 'video',
+      videoOwnsPlayback: true,
+      loading: false,
+    });
+    expect(usePlayer.getState().status).toBe('playing');
+
+    // A later pause of the video is still reported as a pause.
+    Object.defineProperty(video, 'paused', { configurable: true, get: () => true });
+    video.dispatchEvent(new Event('pause'));
+    expect(usePlayer.getState().status).toBe('paused');
+
+    // And a running video that the player missed is corrected on its next time update.
+    Object.defineProperty(video, 'paused', { configurable: true, get: () => false });
+    video.dispatchEvent(new Event('timeupdate'));
+    expect(usePlayer.getState().status).toBe('playing');
+
+    delete (video as unknown as Record<string, unknown>).paused;
+    delete (video as unknown as Record<string, unknown>).readyState;
+    video.removeAttribute('src');
+  });
 });
