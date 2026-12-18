@@ -20,6 +20,7 @@ type AmLyricsElement = HTMLElement & {
   interpolate: boolean;
   autoScroll: boolean;
   highlightColor: string;
+  hoverBackgroundColor?: string;
   fontFamily?: string;
   updateComplete?: Promise<unknown>;
 };
@@ -73,7 +74,11 @@ function useLyricFont(): boolean {
  */
 const FAR_LINES =
   '.lyrics-line:not(.active):not(.pre-active):not(.lyrics-activest):not(.post-active-line):not(.next-active-line)' +
-  ':not(.prev-2):not(.prev-3):not(.next-2):not(.next-3):not(.lyrics-gap) { opacity: 0.46; }';
+  ':not(.prev-2):not(.prev-3):not(.next-2):not(.next-3):not(.lyrics-gap) { opacity: 0.42; }' +
+  '.lyrics-container:not(:hover) .lyrics-line:not(.active):not(.pre-active):not(.lyrics-activest):not(.lyrics-gap) { filter: blur(1.2px); transition: filter 0.35s ease, opacity 0.35s ease; }' +
+  '.lyrics-container:not(:hover) .lyrics-line.prev-2, .lyrics-container:not(:hover) .lyrics-line.next-2 { filter: blur(1.8px); }' +
+  '.lyrics-container:not(:hover) .lyrics-line.prev-3, .lyrics-container:not(:hover) .lyrics-line.next-3 { filter: blur(2.4px); }' +
+  '.lyrics-line.active, .lyrics-line.lyrics-activest, .lyrics-line:hover { filter: blur(0px) !important; }';
 
 /**
  * The full-screen player's sizing (report §7): its line size, set on the host
@@ -160,6 +165,7 @@ function LyricsView({ ttml, full }: { ttml: string; full: boolean }) {
     el.interpolate = true;
     el.autoScroll = true;
     el.highlightColor = '#ffffff';
+    el.hoverBackgroundColor = 'rgba(255, 255, 255, 0.10)';
     el.fontFamily = LYRIC_FONT;
     el.className = 'block min-h-0 flex-1 overflow-hidden [--am-lyrics-highlight-color:#fff]';
     el.toggleAttribute('data-full', full);

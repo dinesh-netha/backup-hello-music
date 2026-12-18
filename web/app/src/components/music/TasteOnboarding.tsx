@@ -23,7 +23,7 @@ function Chip({ on, label, onClick }: { on: boolean; label: string; onClick: () 
       type="button"
       aria-pressed={on}
       onClick={onClick}
-      className={`rounded-full px-3.5 py-1.5 type-[600_13px/18px] transition-colors ${
+      className={`rounded-lg px-3.5 py-1.5 type-[600_13px/18px] transition-colors ${
         on ? 'bg-key text-white' : 'bg-quinary text-primary hover:bg-quaternary'
       }`}
     >
@@ -76,7 +76,7 @@ export function TasteOnboarding() {
           type="button"
           disabled={!languages.length}
           onClick={() => taste.setOnboarding({ languages, moods })}
-          className="rounded-full bg-key px-4 py-1.5 type-[600_13px/18px] text-white transition-opacity hover:opacity-90 disabled:opacity-40"
+          className="rounded-lg bg-key px-4 py-1.5 type-[600_13px/18px] text-white transition-opacity hover:opacity-90 disabled:opacity-40"
         >
           Done
         </button>
@@ -90,7 +90,7 @@ export function TasteOnboarding() {
             }
             setSkipped(true);
           }}
-          className="rounded-full bg-quinary px-4 py-1.5 type-[600_13px/18px] text-primary transition-colors hover:bg-quaternary"
+          className="rounded-lg bg-quinary px-4 py-1.5 type-[600_13px/18px] text-primary transition-colors hover:bg-quaternary"
         >
           Not now
         </button>

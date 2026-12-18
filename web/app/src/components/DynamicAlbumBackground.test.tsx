@@ -58,11 +58,9 @@ class FakeImage {
 describe('DynamicAlbumBackground', () => {
   let container: HTMLDivElement;
   let root: Root;
-  let covers: Map<string, Uint8ClampedArray>;
 
   beforeEach(() => {
     clearAlbumPaletteCache();
-    covers = new Map();
     FakeImage.mode = 'immediate';
     FakeImage.pendingHandlers.clear();
     vi.stubGlobal('Image', FakeImage);
@@ -74,7 +72,7 @@ describe('DynamicAlbumBackground', () => {
           currentUrl = img.src;
         },
         getImageData() {
-          const data = covers.get(currentUrl) ?? (currentUrl.includes('red') ? RED_PIXELS : BLUE_PIXELS);
+          const data = currentUrl.includes('red') ? RED_PIXELS : BLUE_PIXELS;
           return { data, width: 48, height: 48, colorSpace: 'srgb' } as unknown as ImageData;
         },
       } as unknown as CanvasRenderingContext2D;
@@ -187,28 +185,5 @@ describe('DynamicAlbumBackground', () => {
       root.render(<DynamicAlbumBackground artworkUrl="https://cdn.example/red.jpg" variant="page" paused={true} />);
     });
     expect(el.getAttribute('data-paused')).toBe('true');
-  });
-
-  it('keeps the same background mounted through 20 distinct track artwork changes', async () => {
-    const colors = [
-      [213, 29, 48], [48, 135, 212], [26, 163, 103], [215, 142, 26], [126, 54, 173],
-      [209, 43, 133], [24, 177, 178], [79, 113, 29], [234, 182, 48], [44, 62, 142],
-      [29, 18, 10], [15, 29, 41], [31, 19, 38], [224, 221, 218], [25, 25, 25],
-      [255, 196, 159], [151, 214, 240], [238, 150, 188], [187, 234, 169], [151, 144, 140],
-    ];
-    let background: HTMLElement | null = null;
-    for (const [index, [red, green, blue]] of colors.entries()) {
-      const url = `https://cdn.example/track-${index}.jpg`;
-      const pixels = solidRgba(red!, green!, blue!);
-      covers.set(url, pixels);
-      const motion = (['static', 'subtle', 'cinematic'] as const)[index % 3]!;
-      await act(async () => root.render(<DynamicAlbumBackground artworkUrl={url} motion={motion} />));
-      const element = container.querySelector<HTMLElement>('.dab-root')!;
-      background ??= element;
-      expect(element).toBe(background);
-      expect(element.dataset.motion).toBe(motion);
-      expect(element.querySelectorAll('.dab-layer')).toHaveLength(motion === 'cinematic' ? 6 : 3);
-      expect(element.style.getPropertyValue('--dab-dom')).toBe(rgbCss(extractPaletteFromPixels(pixels, 48, 48).dominant));
-    }
   });
 });

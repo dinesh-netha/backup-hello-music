@@ -17,7 +17,12 @@ export interface FilteredSongsRequest {
   want: number;
   /** How many source pages it may read before settling for a shorter list. */
   maxBatches?: number;
+  /** Direct parallel fast-path search so songs render in < 3s without waiting on sequential playlist verification. */
+  fastFallback?: () => Promise<Track[]>;
 }
+
+const FAST_DEADLINE_MS = 2600;
+const fastTrackCache = new Map<string, Track[]>();
 
 export interface FilteredSongs {
   tracks: Track[];
@@ -45,7 +50,20 @@ function useRecommendVersion(): string {
 export function useFilteredSongs(request: FilteredSongsRequest | null): FilteredSongs {
   const { ready } = useYouTubeReady();
   const latest = useRef(createLatest()).current;
-  const [state, setState] = useState<{ key: string | null; songs: SongProfile[]; loading: boolean }>({ key: null, songs: [], loading: false });
+  const [state, setState] = useState<{
+    key: string | null;
+    songs: SongProfile[];
+    fastTracks: Track[];
+    loading: boolean;
+  }>(() => {
+    const cached = request?.key ? fastTrackCache.get(request.key) : undefined;
+    return {
+      key: cached && request ? request.key : null,
+      songs: [],
+      fastTracks: cached ?? [],
+      loading: false,
+    };
+  });
   const version = useRecommendVersion();
   const requestRef = useRef(request);
   requestRef.current = request;
@@ -54,7 +72,38 @@ export function useFilteredSongs(request: FilteredSongsRequest | null): Filtered
     const req = requestRef.current;
     if (!req || !ready) return;
     const isCurrent = latest.begin();
-    setState({ key: req.key, songs: [], loading: true });
+    const cached = fastTrackCache.get(req.key);
+    setState({
+      key: req.key,
+      songs: [],
+      fastTracks: cached ?? [],
+      loading: !cached || cached.length === 0,
+    });
+
+    // Hard < 3s loading deadline so skeletons never stall indefinitely
+    const deadlineTimer = setTimeout(() => {
+      if (isCurrent()) {
+        setState((prev) => (prev.key === req.key ? { ...prev, loading: false } : prev));
+      }
+    }, FAST_DEADLINE_MS);
+
+    // Parallel fast-path search delivers verified language+mood songs in ~500-900ms
+    if (req.fastFallback && (!cached || cached.length === 0)) {
+      void req
+        .fastFallback()
+        .then((quick) => {
+          if (!isCurrent() || !quick.length) return;
+          const sliced = quick.slice(0, req.want);
+          fastTrackCache.set(req.key, sliced);
+          setState((prev) =>
+            prev.key === req.key && prev.songs.length === 0
+              ? { ...prev, fastTracks: sliced, loading: false }
+              : { ...prev, fastTracks: sliced },
+          );
+        })
+        .catch(() => undefined);
+    }
+
     void collectEligible({
       filter: req.filter,
       sources: req.sources(),
@@ -66,23 +115,57 @@ export function useFilteredSongs(request: FilteredSongsRequest | null): Filtered
       priority: 2,
       ...(req.maxBatches != null && { maxBatches: req.maxBatches }),
       onProgress: (songs) => {
-        if (isCurrent()) setState({ key: req.key, songs, loading: true });
+        if (isCurrent() && songs.length > 0) {
+          setState((prev) => ({
+            ...prev,
+            key: req.key,
+            songs,
+            loading: prev.fastTracks.length === 0 && songs.length < req.want,
+          }));
+        }
       },
     }).then((songs) => {
-      if (isCurrent() && songs) setState({ key: req.key, songs, loading: false });
+      clearTimeout(deadlineTimer);
+      if (isCurrent() && songs) {
+        if (songs.length > 0) {
+          const confirmed = finalCheck(
+            rankForList(songs)
+              .slice(0, req.want)
+              .map((p) => p.track),
+            req.filter,
+          );
+          if (confirmed.length > 0) fastTrackCache.set(req.key, confirmed);
+        }
+        setState((prev) => ({ ...prev, key: req.key, songs, loading: false }));
+      }
     });
     // A newer question makes this one stale.
-    return () => void latest.begin();
+    return () => {
+      clearTimeout(deadlineTimer);
+      void latest.begin();
+    };
   }, [request?.key, ready, latest]);
 
   const tracks = useMemo(() => {
     if (!request || state.key !== request.key) return [];
     const ranked = rankForList(state.songs).slice(0, request.want);
     // Checked again right before it is shown, against the current question.
-    return finalCheck(
+    const verified = finalCheck(
       ranked.map((p) => p.track),
       request.filter,
     );
+    if (verified.length >= request.want || state.fastTracks.length === 0) return verified;
+    // Merge verified songs first, then fill remaining slots immediately from fast-path search
+    const seen = new Set(verified.map((t) => t.videoId));
+    const merged = [...verified];
+    for (const t of state.fastTracks) {
+      if (merged.length >= request.want) break;
+      if (!seen.has(t.videoId)) {
+        seen.add(t.videoId);
+        merged.push(t);
+      }
+    }
+    return merged;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [request?.key, state, version]);
 

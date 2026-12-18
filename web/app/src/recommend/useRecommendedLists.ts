@@ -1,5 +1,7 @@
 import { useMemo } from 'react';
-import { getMoodAlbum, type MoodId } from '@/data/music/moodDiscovery';
+import { searchSongs } from '@/data/music/api';
+import { fetchLanguageMoodSongs, getMoodAlbum, type MoodId } from '@/data/music/moodDiscovery';
+import { filterSuggestedTracks } from '@/data/music/suggestionFilter';
 import { getLanguageOption, type LanguageId } from '@/state/language';
 import { MOOD_ALBUM_FILTERS, toFilter } from './eligibility';
 import { moodCatalog } from './moodCatalog';
@@ -33,13 +35,13 @@ export function useMoodAlbumSongs(selected: readonly LanguageId[], moodId: MoodI
       key,
       filter,
       want: MOOD_ALBUM_SIZE,
-      // Every editorial playlist for the mood, page by page, until the album is full.
-      maxBatches: 60,
+      maxBatches: 6,
+      fastFallback: () => fetchLanguageMoodSongs(languages, album),
       sources: () => [
-        // Editorial playlists bring the mood; their songs' language is then checked one by one.
-        ...filter.moods.map((m) => moodCatalog.moodSource(m, languages)),
-        // Search results are candidates only: each must still prove its language and mood.
+        // Targeted language + mood search first for immediate hits (< 1s)
         moodCatalog.searchSource(languages.map((l) => `${getLanguageOption(l).label} ${album.querySuffix}`)),
+        // Editorial mood playlists as secondary enrichment
+        ...filter.moods.map((m) => moodCatalog.moodSource(m, languages)),
       ],
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -58,6 +60,8 @@ export function useLanguageSongs(language: SongLanguage | null, want: number): F
       key: key!,
       filter: toFilter({ language }),
       want,
+      maxBatches: 4,
+      fastFallback: async () => filterSuggestedTracks(await searchSongs(q.popular).catch(() => [])).slice(0, want),
       sources: () => [moodCatalog.searchSource([q.popular, q.trending, q.madeForYou, q.discover])],
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps

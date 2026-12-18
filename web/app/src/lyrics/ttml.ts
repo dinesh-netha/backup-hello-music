@@ -38,10 +38,31 @@ function spansOf(words: LyricWord[]): string {
     .join(' ');
 }
 
+function synthesizeWordSpans(text: string, startMs: number, endMs: number): string {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return escape(text);
+  const rawSpan = Math.max(400, endMs - startMs);
+  // Cap active singing sweep so long instrumental gaps don't stretch the final words unnaturally
+  const charTotal = words.reduce((sum, w) => sum + w.length, 0);
+  const singDuration = Math.min(rawSpan, Math.max(1600, charTotal * 95 + words.length * 140));
+  const weights = words.map((w) => Math.max(1.5, w.length + 1.2));
+  const totalWeight = weights.reduce((a, b) => a + b, 0);
+
+  let cursor = startMs;
+  return words
+    .map((word, idx) => {
+      const dur = (singDuration * weights[idx]!) / totalWeight;
+      const wStart = cursor;
+      const wEnd = idx === words.length - 1 ? Math.max(wStart + 80, startMs + singDuration) : wStart + dur;
+      cursor = wEnd;
+      return `<span begin="${clock(wStart)}" end="${clock(wEnd)}">${escape(word)}</span>`;
+    })
+    .join(' ');
+}
+
 export function writeTtml(lines: LyricLine[], language = 'en'): string {
   const sung = lines.filter((l) => !isGap(l));
   const timed = sung.some((l) => l.timeMs > 0 || l.words.length);
-  const wordTimed = sung.some((l) => l.words.length);
   const duet = sung.some((l) => l.alignment === 'end');
 
   const paragraphs = sung.map((l, index) => {
@@ -55,18 +76,18 @@ export function writeTtml(lines: LyricLine[], language = 'en'): string {
         : '';
       return `<p begin="${clock(l.timeMs)}" end="${clock(lastEnd)}"${agent}>${spansOf(l.words)}${background}</p>`;
     }
-    // A line-timed answering vocal has no timing of its own to hang under the
-    // lead, so it stays in the line, as the provider wrote it.
+    // Upgrade line-timed lyrics (LRCLIB, KuGou, YouTube Music/Captions) with proportional
+    // word spans so every timed song renders in am-lyrics' word-by-word sweep style.
     const text = l.background ? `${l.text} ${l.background.text}` : l.text;
-    const end = l.sungUntilMs ?? next ?? l.timeMs + 5000;
-    return `<p begin="${clock(l.timeMs)}" end="${clock(Math.max(end, l.timeMs))}"${agent}>${escape(text)}</p>`;
+    const end = Math.max(l.sungUntilMs ?? next ?? l.timeMs + 4200, l.timeMs + 400);
+    return `<p begin="${clock(l.timeMs)}" end="${clock(end)}"${agent}>${synthesizeWordSpans(text, l.timeMs, end)}</p>`;
   });
 
   const agents = duet ? '<ttm:agent type="person" xml:id="v1"/><ttm:agent type="other" xml:id="v2"/>' : '';
   return (
     `<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" ` +
     `xmlns:itunes="http://music.apple.com/lyric-ttml-internal" xml:lang="${escape(language)}" ` +
-    `itunes:timing="${wordTimed ? 'Word' : timed ? 'Line' : 'None'}">` +
+    `itunes:timing="${timed ? 'Word' : 'None'}">` +
     `<head><metadata>${agents}</metadata></head><body><div>${paragraphs.join('')}</div></body></tt>`
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { artworkCandidates, previewArtwork } from '@/lib/artwork';
 import { decodeArtworkCandidate, decodeBestArtwork, getDecodedArtwork } from '@/lib/artworkCache';
 import { cachedLetterboxCrop, cropTransformStyle, measureLetterboxCrop, type LetterboxCrop } from '@/lib/artworkCrop';
+import { getVisualEngineConfig, reportVisualEngineTelemetry } from '@/lib/visualEngineConfig';
 
 interface Layer {
   id: number;
@@ -13,7 +14,7 @@ interface Layer {
   shown: boolean;
 }
 
-const FADE_MS = 320;
+const FADE_MS = 250;
 
 function computeEffectiveAspect(image: { naturalWidth: number; naturalHeight: number }, crop: LetterboxCrop | null): number {
   if (crop) return crop.contentAspect;
@@ -34,12 +35,14 @@ function computeEffectiveAspect(image: { naturalWidth: number; naturalHeight: nu
 export function AlbumArtwork({
   videoId,
   artworkUrl,
+  fallbackArtworkUrl = null,
   containerAspect = 1,
   onAspectChange,
   className = '',
 }: {
   videoId: string;
   artworkUrl: string | null;
+  fallbackArtworkUrl?: string | null;
   containerAspect?: number;
   onAspectChange?: (aspect: number) => void;
   className?: string;
@@ -61,7 +64,9 @@ export function AlbumArtwork({
   }, [videoId]);
 
   useEffect(() => {
-    const candidates = artworkCandidates(artworkUrl);
+    const primary = artworkCandidates(artworkUrl);
+    const fallback = artworkCandidates(fallbackArtworkUrl);
+    const candidates = [...primary, ...fallback.filter((u) => !primary.includes(u))];
     if (!candidates.length) {
       setLayers((all) => all.map((l) => ({ ...l, shown: false })));
       aspectCb.current?.(1);
@@ -80,6 +85,12 @@ export function AlbumArtwork({
       const id = ++next.current;
       const effectiveAspect = computeEffectiveAspect(image, crop);
       aspectCb.current?.(effectiveAspect);
+      reportVisualEngineTelemetry({
+        requestedArtworkPx: getVisualEngineConfig().maxFullscreenArtworkPx,
+        receivedArtworkWidth: image.naturalWidth,
+        receivedArtworkHeight: image.naturalHeight,
+        artworkStatus: isPreview ? 'preview' : 'native',
+      });
 
       setLayers((all) => [
         ...all,
@@ -101,21 +112,27 @@ export function AlbumArtwork({
       };
     }
 
-    // Progressive preview: display a fast low-res preview immediately while full-res loads.
-    const preview = previewArtwork(artworkUrl);
+    // Only show a low-res preview if the 4K/master image hasn't finished decoding within 120ms,
+    // preventing blurry flashes when the full-resolution master is already cached or loads fast.
+    let previewTimer: ReturnType<typeof setTimeout> | null = null;
+    const preview = previewArtwork(artworkUrl ?? fallbackArtworkUrl);
     if (preview && !candidates.includes(preview)) {
-      void decodeArtworkCandidate(preview)
-        .then((img) => {
-          if (!isCurrent()) return;
-          // Do not overwrite if the full-resolution master already arrived first.
-          if (shownRef.current.some((l) => l.shown && l.videoId === videoId && !l.isPreview)) return;
-          return pushLayer(preview, img, true);
-        })
-        .catch(() => undefined);
+      previewTimer = setTimeout(() => {
+        if (!isCurrent()) return;
+        if (shownRef.current.some((l) => l.shown && l.videoId === videoId && !l.isPreview)) return;
+        void decodeArtworkCandidate(preview)
+          .then((img) => {
+            if (!isCurrent()) return;
+            if (shownRef.current.some((l) => l.shown && l.videoId === videoId && !l.isPreview)) return;
+            return pushLayer(preview, img, true);
+          })
+          .catch(() => undefined);
+      }, 120);
     }
 
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     void decodeBestArtwork(candidates).then((result) => {
+      if (previewTimer) clearTimeout(previewTimer);
       if (!isCurrent()) return;
       if (result) return pushLayer(result.url, result.image, false);
       // Retry loading the exact same artwork once on transient network errors; never substitute another cover.
@@ -128,9 +145,10 @@ export function AlbumArtwork({
 
     return () => {
       cancelled = true;
+      if (previewTimer) clearTimeout(previewTimer);
       if (retryTimer) clearTimeout(retryTimer);
     };
-  }, [videoId, artworkUrl, retry]);
+  }, [videoId, artworkUrl, fallbackArtworkUrl, retry]);
 
   // Remove faded-out previous track layers after transition finishes.
   useEffect(() => {

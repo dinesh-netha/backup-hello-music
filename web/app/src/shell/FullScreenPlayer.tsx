@@ -18,6 +18,7 @@ import { FavoriteButton } from '@/components/music/FavoriteButton';
 import { TrackMenu } from '@/components/music/TrackMenu';
 import { albumHref } from '@/components/music/links';
 import { AlbumArtwork } from '@/components/music/AlbumArtwork';
+import { useAlbumArt } from '@/data/artwork/useAlbumArt';
 import { VideoSurface } from '@/components/music/VideoSurface';
 import { artworkAtPixels } from '@/lib/artwork';
 import { usePlayer } from '@/state/player';
@@ -289,8 +290,22 @@ export function FullScreenPlayer() {
     }
   };
 
+  const masterArt = useAlbumArt(
+    nowPlaying
+      ? {
+          videoId: nowPlaying.videoId,
+          title: nowPlaying.title,
+          artist: nowPlaying.artist,
+          album: track?.album?.name ?? null,
+          albumId: track?.album?.id ?? null,
+          youtubeUrl: nowPlaying.artworkUrl,
+        }
+      : null,
+  );
+
   if (!nowPlaying) return null;
   const { videoId, title, artist } = nowPlaying;
+  const fullResArtworkUrl = masterArt.art?.url ?? nowPlaying.artworkUrl;
   const album = track?.album ?? null;
   const isExclusiveArz = isExclusiveAnuvJainArzKiyaHai({
     videoId,
@@ -312,7 +327,7 @@ export function FullScreenPlayer() {
       // Over everything but menus and dialogs, which portal above it. The on-dark colours come from tokens.css (data-full-screen).
       // --art, the artwork's side: the centrepiece, 550–650px on a desktop (600px at 1440×900), a little
       // smaller beside the lyrics, and never taller than the screen leaves room for under it.
-      className={`fixed inset-0 z-[calc(var(--z-contextual-menus)-2)] isolate animate-enter overflow-hidden text-primary motion-reduce:[animation-name:fade-in] max-md:[--art:min(88vw,calc(100dvh-280px),540px)] ${
+      className={`fixed inset-0 z-[calc(var(--z-contextual-menus)-2)] isolate animate-enter overflow-hidden bg-[#0d0d12] text-primary motion-reduce:[animation-name:fade-in] max-md:[--art:min(88vw,calc(100dvh-280px),540px)] ${
         // Fill the available height up to the compact controls + bottom volume bar underneath without clipping.
         column ? '[--art:min(42vw,calc(100dvh-230px),640px)]' : '[--art:min(58vw,calc(100dvh-190px),840px)]'
       }`}
@@ -353,7 +368,8 @@ export function FullScreenPlayer() {
         />
       ) : (
         <DynamicAlbumBackground
-          artworkUrl={nowPlaying.artworkUrl}
+          artworkUrl={fullResArtworkUrl}
+          fallbackArtworkUrl={nowPlaying.artworkUrl}
           variant="fullscreen"
           paused={theater}
           className={theater ? 'invisible' : undefined}
@@ -413,16 +429,19 @@ export function FullScreenPlayer() {
           }
           aria-label="Player"
         >
-          {/* Album artwork stays constant and flat like paper, regardless of play/pause state. */}
+          {/* Album artwork stays constant and crisp with anti-aliased 14px corners and subtle 8% inner highlight. */}
           <div
-            className={`relative w-(--art) rounded-[12px]${
-              video ? ' aspect-video overflow-hidden bg-black' : ' aspect-square scale-100'
+            className={`relative w-(--art) rounded-[14px]${
+              video
+                ? ' aspect-video overflow-hidden bg-black'
+                : ' aspect-square scale-100 shadow-[0_14px_38px_rgb(0_0_0/0.34),0_2px_10px_rgb(0_0_0/0.22)] ring-1 ring-inset ring-white/8'
             }${column && !videoRequested ? ' max-md:hidden' : ''}${column && videoRequested ? ' max-md:w-full max-md:max-h-[28dvh]' : ''}${theater ? ' hidden' : ''}`}
           >
-            {/* Single source of truth: exact same track artwork as the normal and mini players, at full original resolution. */}
+            {/* Pre-decoded 4K/3000px official master cover with seamless fallback to YouTube =s0 master. */}
             <AlbumArtwork
               videoId={videoId}
-              artworkUrl={nowPlaying.artworkUrl}
+              artworkUrl={fullResArtworkUrl}
+              fallbackArtworkUrl={nowPlaying.artworkUrl}
               className="absolute inset-0 rounded-[inherit] shadow-none"
             />
             {videoRequested && column && (

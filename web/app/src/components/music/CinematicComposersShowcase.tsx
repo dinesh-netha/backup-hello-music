@@ -84,7 +84,7 @@ function ComposerCutout({
 
       <span
         aria-hidden="true"
-        className={`pointer-events-none absolute bottom-[10%] left-1/2 -translate-x-1/2 whitespace-nowrap type-[600_12px/15px] tracking-[0.03em] text-white/95 [text-shadow:0_2px_12px_rgb(0_0_0/0.95),0_1px_3px_rgb(0_0_0/0.9)] transition-opacity duration-200 max-sm:hidden ${
+        className={`pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap type-[600_12px/15px] tracking-[0.03em] text-white/95 [text-shadow:0_2px_10px_rgb(0_0_0/0.98),0_1px_3px_rgb(0_0_0/0.95)] transition-opacity duration-200 max-sm:hidden ${
           illuminated ? 'opacity-100' : 'opacity-0 group-hover/composer:opacity-95 group-focus-visible/composer:opacity-95'
         }`}
       >
@@ -311,26 +311,26 @@ export function CinematicComposersShowcase({ onOpenExplorer, defaultOpen = false
           className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_92%_74%_at_50%_38%,#14141f_0%,#07070c_56%,#040407_100%)]"
         />
 
-        {/* Dramatic gliding spotlight behind the active composer */}
+        {/* Restrained warm gliding spotlight behind the active composer */}
         <div
           aria-hidden="true"
-          className="ott-spotlight-glow pointer-events-none absolute h-[min(540px,135%)] w-[min(660px,74%)] -translate-x-1/2 -translate-y-1/2 rounded-full"
+          className="ott-spotlight-glow pointer-events-none absolute h-[min(520px,130%)] w-[min(600px,68%)] -translate-x-1/2 -translate-y-1/2 rounded-full"
           style={{
             left: `${activeComposer.stage.spotX}%`,
             top: `${activeComposer.stage.spotY}%`,
-            opacity: 0.68,
-            background: `radial-gradient(ellipse at center, rgb(${activeComposer.glowRgb} / 0.46) 0%, rgb(${activeComposer.secondaryGlowRgb} / 0.18) 46%, transparent 74%)`,
+            opacity: 0.52,
+            background: `radial-gradient(ellipse at center, rgb(246 184 96 / 0.34) 0%, rgb(${activeComposer.glowRgb} / 0.16) 44%, transparent 72%)`,
           }}
         />
 
-        {/* Subtle overhead cinema spotlight beam */}
+        {/* Subtle warm overhead cinema spotlight beam */}
         <div
           aria-hidden="true"
-          className="ott-spotlight-glow pointer-events-none absolute top-0 h-[85%] w-[min(360px,42%)] -translate-x-1/2"
+          className="ott-spotlight-glow pointer-events-none absolute top-0 h-[85%] w-[min(320px,38%)] -translate-x-1/2"
           style={{
             left: `${activeComposer.stage.spotX}%`,
-            opacity: 0.34,
-            background: `linear-gradient(180deg, rgb(${activeComposer.glowRgb} / 0.36) 0%, rgb(${activeComposer.glowRgb} / 0.08) 55%, transparent 100%)`,
+            opacity: 0.24,
+            background: `linear-gradient(180deg, rgb(246 188 104 / 0.34) 0%, rgb(246 188 104 / 0.07) 55%, transparent 100%)`,
             clipPath: 'polygon(30% 0%, 70% 0%, 100% 100%, 0% 100%)',
           }}
         />
@@ -367,7 +367,7 @@ export function CinematicComposersShowcase({ onOpenExplorer, defaultOpen = false
         >
           <div
             data-hero-composers-stage
-            className="relative mx-auto h-[clamp(245px,29vw,390px)] w-full min-w-[740px] max-w-[1440px] px-4 md:min-w-0"
+            className="relative mx-auto h-[clamp(260px,30vw,410px)] w-full min-w-[760px] max-w-[1440px] px-4 md:min-w-0"
           >
             {STAGE_ORDERED_COMPOSERS.map((entry) => {
               const illuminated = entry.id === activeComposer.id;
@@ -382,10 +382,10 @@ export function CinematicComposersShowcase({ onOpenExplorer, defaultOpen = false
               );
             })}
 
-            {/* Deep black floor gradient anchoring composer silhouettes */}
+            {/* Restrained floor gradient anchoring composer silhouettes without hiding instruments */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-0 bottom-0 z-30 h-[34%] bg-[linear-gradient(180deg,transparent_0%,rgb(5_5_8/0.58)_52%,rgb(5_5_8/0.95)_100%)]"
+              className="pointer-events-none absolute inset-x-0 bottom-0 z-30 h-[24%] bg-[linear-gradient(180deg,transparent_0%,rgb(5_5_8/0.46)_55%,rgb(5_5_8/0.88)_100%)]"
             />
           </div>
         </div>

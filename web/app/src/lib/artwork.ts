@@ -13,12 +13,13 @@
  */
 
 const SQUARE_SIZES = [120, 226, 544, 1200];
-const APPLE_UI_SIZES = [160, 300, 600, 1200, 3000];
+const APPLE_UI_SIZES = [160, 300, 600, 1200, 3000, 4000];
 
 const GOOGLE_CDN = /googleusercontent\.com|ggpht\.com/i;
 const YTIMG_THUMB = /^https?:\/\/(?:i\d?\.ytimg\.com|img\.youtube\.com)\/vi(?:_webp)?\/([^/?#]+)\/([^/?#]+)(?:\?.*)?$/i;
 const APPLE_CDN = /mzstatic\.com/i;
 const APPLE_SIZE_SUFFIX = /\/\d+x\d+[a-z]*(?:-\d+)?\.(jpg|png|webp)$/i;
+const TEMPLATE_DIM = /\{w\}|\{h\}/i;
 
 export interface SizedThumbnail {
   url: string;
@@ -42,16 +43,20 @@ export function isYouTubeHostedArtwork(url: string): boolean {
  * an exact square pixel size. Used by Media Session and small canvas samplers.
  */
 export function artworkAtPixels(url: string, px: number, quality = 90): string {
+  const clampedPx = Math.max(16, Math.min(4096, Math.round(px)));
+  if (TEMPLATE_DIM.test(url)) {
+    return url.replace(/\{w\}/gi, String(clampedPx)).replace(/\{h\}/gi, String(clampedPx));
+  }
   if (!GOOGLE_CDN.test(url)) {
     if (APPLE_CDN.test(url) && APPLE_SIZE_SUFFIX.test(url)) {
-      const snapped = APPLE_UI_SIZES.find((s) => s >= px) ?? 3000;
+      const snapped = APPLE_UI_SIZES.find((s) => s >= clampedPx) ?? 4000;
       const ext = snapped <= 600 ? 'bb.webp' : 'bb-100.jpg';
       return url.replace(APPLE_SIZE_SUFFIX, `/${snapped}x${snapped}${ext}`);
     }
     return url;
   }
   const base = url.replace(/=[^/=]*$/, '');
-  return `${base}=w${px}-h${px}-l${quality}-rj`;
+  return `${base}=w${clampedPx}-h${clampedPx}-l${quality}-rj`;
 }
 
 /**
@@ -59,6 +64,9 @@ export function artworkAtPixels(url: string, px: number, quality = 90): string {
  * (never swaps to a different track/album and never artificially enlarges).
  */
 export function highResArtwork(url: string): string {
+  if (TEMPLATE_DIM.test(url)) {
+    return url.replace(/\{w\}/gi, '4000').replace(/\{h\}/gi, '4000');
+  }
   if (GOOGLE_CDN.test(url)) {
     return `${url.replace(/=[^/=]*$/, '')}=s0`;
   }

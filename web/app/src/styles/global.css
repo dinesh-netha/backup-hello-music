@@ -301,12 +301,9 @@
   }
 }
 
-/* Same Apple Music frosted glass diffusion placed between DynamicAlbumBackground and the foreground artwork/controls. */
+/* Transparent stage pass-through so the GPU animated artwork background shines in full vibrant color without a grey veil. */
 @utility glass-stage {
-  background: var(--miniPlayerGlassBg);
-  -webkit-backdrop-filter: var(--miniPlayerGlassBlur);
-  backdrop-filter: var(--miniPlayerGlassBlur);
-  box-shadow: inset 0 1px 0 var(--miniPlayerGlassBorder);
+  background: transparent;
 }
 
 /* Sticky Search header: stays transparent so the search pill & dropdown blur the live page directly beneath them. */
@@ -742,15 +739,6 @@
   }
 }
 
-.dab-root[data-motion='subtle'] .dab-layer {
-  animation-duration: 48s !important;
-}
-
-.dab-root[data-motion='static'] .dab-layer {
-  animation: none !important;
-  will-change: auto;
-}
-
 @keyframes dab-morph-1 {
   0% {
     transform: translate3d(-16%, -10%, 0) scale(1.04, 0.92) rotate(0deg);
@@ -861,51 +849,48 @@
   }
 }
 
-/* Apple Music-inspired multi-layer blurred original album artwork fluid motion */
-@keyframes dab-art-flow-1 {
+/* Dual counter-rotating blurred album artwork background animation */
+@keyframes dab-art-rotate {
   0% {
-    transform: translate3d(-4%, -3%, 0) scale(1.36) rotate(0deg);
-  }
-  33% {
-    transform: translate3d(5%, 3%, 0) scale(1.48) rotate(14deg);
-  }
-  66% {
-    transform: translate3d(-3%, 5%, 0) scale(1.42) rotate(-10deg);
+    transform: translate3d(0, 0, 0) rotate(0deg);
   }
   100% {
-    transform: translate3d(-4%, -3%, 0) scale(1.36) rotate(0deg);
-  }
-}
-
-@keyframes dab-art-flow-2 {
-  0% {
-    transform: translate3d(6%, 4%, 0) scale(-1.48, 1.48) rotate(0deg);
-  }
-  40% {
-    transform: translate3d(-6%, -4%, 0) scale(-1.62, 1.54) rotate(-22deg);
-  }
-  75% {
-    transform: translate3d(4%, -5%, 0) scale(-1.52, 1.6) rotate(16deg);
-  }
-  100% {
-    transform: translate3d(6%, 4%, 0) scale(-1.48, 1.48) rotate(0deg);
-  }
-}
-
-@keyframes dab-art-flow-3 {
-  0% {
-    transform: translate3d(0%, 5%, 0) scale(1.52) rotate(-8deg);
-  }
-  50% {
-    transform: translate3d(-5%, -6%, 0) scale(1.68) rotate(18deg);
-  }
-  100% {
-    transform: translate3d(0%, 5%, 0) scale(1.52) rotate(-8deg);
+    transform: translate3d(0, 0, 0) rotate(360deg);
   }
 }
 
 .dab-art-layer {
   will-change: transform, opacity;
+  backface-visibility: hidden;
+}
+
+.dab-art-color,
+.dab-art-black {
+  position: absolute;
+  width: 200%;
+  max-width: none;
+  aspect-ratio: 1 / 1;
+  object-fit: cover;
+  border-radius: 100em;
+  animation: dab-art-rotate 85s linear infinite;
+}
+
+.dab-art-color {
+  right: 0;
+  top: 0;
+  filter: blur(56px);
+  z-index: 10;
+  mix-blend-mode: luminosity;
+}
+
+.dab-art-black {
+  left: 0;
+  bottom: 0;
+  filter: blur(56px);
+  z-index: 1;
+  animation-duration: 110s;
+  animation-direction: reverse;
+  animation-delay: -28s;
 }
 
 .dab-root[data-paused] .dab-art-layer {
@@ -1107,26 +1092,42 @@
   opacity: 1;
 }
 
-/* Specific language/composer selected: emphasize in rich natural color & rim light */
-.ott-actor-cutout[data-actor-state='illuminated'],
+/* Specific composer selected: crisp natural color & subtle warm rim light without washing out facial detail */
 .ott-actor-cutout[data-composer-state='illuminated'] {
+  filter: brightness(1.04) contrast(1.03) saturate(1.08)
+    drop-shadow(0 0 20px rgb(246 184 96 / 0.34))
+    drop-shadow(0 14px 24px rgb(0 0 0 / 0.8));
+  opacity: 1;
+}
+
+/* Non-selected composers remain dimmed but clearly recognizable */
+.ott-actor-cutout[data-composer-state='dimmed'] {
+  filter: brightness(0.42) grayscale(0.82) contrast(1.08) drop-shadow(0 10px 22px rgb(0 0 0 / 0.78));
+  opacity: 0.72;
+}
+
+.ott-actor-cutout[data-composer-state='dimmed']:hover,
+.ott-actor-cutout[data-composer-state='dimmed']:focus-visible {
+  filter: brightness(0.74) grayscale(0.28) contrast(1.05) drop-shadow(0 12px 24px rgb(0 0 0 / 0.74));
+  opacity: 0.92;
+}
+
+/* Specific language selected: emphasize in rich natural color & rim light */
+.ott-actor-cutout[data-actor-state='illuminated'] {
   filter: brightness(1.08) contrast(1.04) saturate(1.12)
     drop-shadow(0 0 26px rgb(var(--ott-glow, 255 255 255) / 0.5))
     drop-shadow(0 16px 28px rgb(0 0 0 / 0.82));
   opacity: 1;
 }
 
-/* Non-selected actors/composers remain subtly visible in moody cool monochrome silhouette (matching OTT reference) */
-.ott-actor-cutout[data-actor-state='dimmed'],
-.ott-actor-cutout[data-composer-state='dimmed'] {
+/* Non-selected actors remain subtly visible in moody cool monochrome silhouette (matching OTT reference) */
+.ott-actor-cutout[data-actor-state='dimmed'] {
   filter: brightness(0.32) grayscale(0.92) contrast(1.14) drop-shadow(0 10px 22px rgb(0 0 0 / 0.8));
   opacity: 0.66;
 }
 
 .ott-actor-cutout[data-actor-state='dimmed']:hover,
-.ott-actor-cutout[data-actor-state='dimmed']:focus-visible,
-.ott-actor-cutout[data-composer-state='dimmed']:hover,
-.ott-actor-cutout[data-composer-state='dimmed']:focus-visible {
+.ott-actor-cutout[data-actor-state='dimmed']:focus-visible {
   filter: brightness(0.68) grayscale(0.35) contrast(1.06) drop-shadow(0 12px 24px rgb(0 0 0 / 0.75));
   opacity: 0.9;
 }

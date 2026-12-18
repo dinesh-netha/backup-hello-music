@@ -6,6 +6,7 @@ import { ensureExtension, extensionQueryKey } from '@/extension/useExtension';
 import { prefetchAlbumPalette } from '@/lib/albumPalette';
 import { artworkAtPixels, bestTrackArtwork } from '@/lib/artwork';
 import { preloadArtworkUrl } from '@/lib/artworkCache';
+import { prefetchAlbumArt } from '@/data/artwork/albumArt';
 import { queryClient } from '@/lib/queryClient';
 import { UP_NEXT } from '@/recommend/config';
 import type { SongFilter } from '@/recommend/types';
@@ -907,6 +908,16 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
     preloadArtworkUrl(initialHint.artworkUrl);
     prefetchAlbumPalette(initialHint.artworkUrl);
   }
+  prefetchAlbumArt([
+    {
+      videoId: entry.track.videoId,
+      title: initialHint.title,
+      artist: initialHint.artist,
+      album: entry.track.album?.name ?? null,
+      albumId: entry.track.album?.id ?? null,
+      youtubeUrl: initialHint.artworkUrl,
+    },
+  ]);
   usePlayer.setState({ index: at, nowPlaying: initialHint, status: 'loading', error: null });
   updateMediaSession(usePlayer.getState().nowPlaying);
 
@@ -1273,13 +1284,23 @@ function extractSingleSourceLanguage(sourceTitle: string | undefined): string | 
 
 function prefetchUpcomingArtwork(queue: readonly QueueEntry[], index: number) {
   if (index < 0) return;
-  for (const entry of queue.slice(index + 1, index + 3)) {
+  const upcoming = queue.slice(index + 1, index + 4);
+  const queries = upcoming.map((entry) => {
     const url = bestTrackArtwork(entry.track.thumbnail);
     if (url) {
       preloadArtworkUrl(url);
       prefetchAlbumPalette(url);
     }
-  }
+    return {
+      videoId: entry.track.videoId,
+      title: entry.track.title,
+      artist: artistNames(entry.track),
+      album: entry.track.album?.name ?? null,
+      albumId: entry.track.album?.id ?? null,
+      youtubeUrl: url,
+    };
+  });
+  if (queries.length) prefetchAlbumArt(queries);
 }
 
 function applyTrack(track: LoadedTrack, from?: Track) {
@@ -1292,6 +1313,16 @@ function applyTrack(track: LoadedTrack, from?: Track) {
     preloadArtworkUrl(artworkUrl);
     prefetchAlbumPalette(artworkUrl);
   }
+  prefetchAlbumArt([
+    {
+      videoId: track.videoId,
+      title,
+      artist,
+      album,
+      albumId: from?.album?.id ?? null,
+      youtubeUrl: artworkUrl,
+    },
+  ]);
 
   const nowPlaying: NowPlaying = {
     videoId: track.videoId,
