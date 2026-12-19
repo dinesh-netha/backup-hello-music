@@ -144,8 +144,7 @@ Hello Music is an independent, community-driven third-party audio player and cli
 <div align="center">
 
 <h1><a id="license"></a>License</h1>
-
-Copyright (C) Kushagra Singh ([kushagrasinghx/BitChord](https://github.com/kushagrasinghx/BitChord)) and BitChord Contributors  
+  
 Copyright (C) 2026 Hello Music Contributors (modifications)
 
 This project is licensed under the **GNU General Public License v3.0 (GPLv3)** (with GNU AGPL v3.0 terms applying to AutoMix components under GPLv3 Section 13), and is distributed **WITHOUT ANY WARRANTY**. See the [LICENSE](LICENSE) file for details.
