@@ -353,6 +353,7 @@ internal fun ReplayCardRow(
     memberSince: String?,
     onCardClick: (ReplayStoryPage) -> Unit,
     modifier: Modifier = Modifier,
+    holderAvatarUrl: String? = null,
     contentPadding: PaddingValues = PaddingValues(horizontal = PAGE_GUTTER + 4.dp),
 ) {
     val rowState = rememberLazyListState()
@@ -363,13 +364,14 @@ internal fun ReplayCardRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         flingBehavior = rememberSnapFlingBehavior(lazyListState = rowState),
     ) {
-        items(cards, key = { it.label }) { card ->
+        items(cards, key = { it.label + "|" + it.value }) { card ->
             ReplayCreditCard(
                 label = card.label,
                 value = card.value,
                 detail = card.detail,
                 artworkUrl = card.artworkUrl,
                 holder = holder,
+                holderAvatarUrl = holderAvatarUrl,
                 memberSince = memberSince,
                 onClick = { onCardClick(card.page) },
                 modifier = Modifier.width(300.dp),

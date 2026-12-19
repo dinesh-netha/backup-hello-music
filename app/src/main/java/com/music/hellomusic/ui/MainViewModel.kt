@@ -3878,6 +3878,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { runCatching { com.music.hellomusic.data.listentogether.ListenTogether.leaveParty() } }
         authStore.signOut()
         listenerCache.clear()
+        com.music.hellomusic.data.stats.ImportedHistoryStore.clear()
         Innertube.cookie = null
         // The mirror image: verdicts reached with a session in hand say nothing
         // about what an anonymous walk will be told, and the clients stood down

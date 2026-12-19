@@ -1661,4 +1661,12 @@
     <string name="allow">許可</string>
     <string name="startup_permissions_message">再生コントロール、ローカル曲、ヘッドセットのために通知、音楽とオーディオ、Bluetoothの権限が必要です。</string>
     <string name="startup_permissions_title">権限を許可</string>
+    <string name="auto_music_library">ミュージックライブラリ</string>
+    <string name="auto_languages">言語</string>
+    <string name="auto_repeat_all">全曲リピート</string>
+    <string name="auto_repeat_one">1曲リピート</string>
+    <string name="auto_repeat_off">リピートをオフにする</string>
+    <string name="replay_not_enough_listening">再生履歴がまだ十分ではありません</string>
+    <string name="replay_sign_in_prompt">サインインして再生統計を表示</string>
+    <string name="top_on_spotify">Spotifyのトップ</string>
 </resources>

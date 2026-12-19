@@ -1166,4 +1166,248 @@
   .ott-spotlight-glow {
     transition-duration: 0.15s !important;
   }
+
+  .dw-step-enter-fwd,
+  .dw-step-enter-back,
+  .dw-shake,
+  .dw-anim * {
+    animation: none !important;
+    transition: none !important;
+  }
 }
+
+/* ---- Desktop Setup Wizard Animations ---- */
+@keyframes dw-slide-fwd {
+  from { opacity: 0; transform: translateX(22px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes dw-slide-back {
+  from { opacity: 0; transform: translateX(-22px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes dw-card-shake {
+  0%, 100% { transform: translateX(0); }
+  18% { transform: translateX(-7px); }
+  36% { transform: translateX(6px); }
+  54% { transform: translateX(-4px); }
+  72% { transform: translateX(3px); }
+  90% { transform: translateX(-1px); }
+}
+
+.dw-step-enter-fwd {
+  animation: dw-slide-fwd 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.dw-step-enter-back {
+  animation: dw-slide-back 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.dw-shake {
+  animation: dw-card-shake 420ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+/* Step 1: Welcome logo + checkmark pop */
+@keyframes dw-welcome-logo {
+  0%, 100% { transform: scale(0.92); opacity: 0.85; }
+  20%, 82% { transform: scale(1); opacity: 1; }
+}
+@keyframes dw-welcome-check {
+  0%, 18% { transform: scale(0); opacity: 0; }
+  32%, 82% { transform: scale(1); opacity: 1; }
+  95%, 100% { transform: scale(0); opacity: 0; }
+}
+.dw-s1-logo { animation: dw-welcome-logo 3.4s ease-in-out infinite; }
+.dw-s1-check { transform-origin: center; animation: dw-welcome-check 3.4s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+
+/* Step 2: Folder opening + extension moving out */
+@keyframes dw-folder-flap {
+  0%, 12% { transform: skewX(0deg) scaleY(1); }
+  26%, 78% { transform: skewX(-12deg) scaleY(0.86); }
+  92%, 100% { transform: skewX(0deg) scaleY(1); }
+}
+@keyframes dw-ext-pop {
+  0%, 18% { transform: translate(0, 18px) scale(0.65); opacity: 0; }
+  45%, 78% { transform: translate(42px, -16px) scale(1); opacity: 1; }
+  94%, 100% { transform: translate(56px, -24px) scale(0.85); opacity: 0; }
+}
+.dw-s2-flap { transform-origin: 42px 86px; animation: dw-folder-flap 3.6s ease-in-out infinite; }
+.dw-s2-ext { animation: dw-ext-pop 3.6s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+
+/* Step 2: Downloads -> Right-click zip -> Extract All... -> Extracted folder */
+@keyframes dw-s2-zip-extract {
+  0%, 10% { transform: translateY(0) scale(1); opacity: 1; }
+  28%, 88% { transform: translateY(-1px) scale(0.97); opacity: 0.94; }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+@keyframes dw-s2-extract-menu {
+  0%, 14% { opacity: 0; transform: scale(0.92); }
+  22%, 44% { opacity: 1; transform: scale(1); }
+  52%, 100% { opacity: 0; transform: scale(0.95); }
+}
+@keyframes dw-s2-extracted-folder {
+  0%, 40% { opacity: 0; transform: translateY(10px) scale(0.88); }
+  54%, 92% { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(4px) scale(0.92); }
+}
+@keyframes dw-s2-cursor {
+  0%, 8% { transform: translate(42px, 56px); opacity: 0; }
+  16% { transform: translate(62px, 56px); opacity: 1; }
+  26% { transform: translate(118px, 68px) scale(0.9); }
+  34%, 44% { transform: translate(118px, 68px) scale(1); opacity: 1; }
+  54%, 100% { opacity: 0; }
+}
+.dw-s2-zip-extract { animation: dw-s2-zip-extract 4.6s ease-in-out infinite; }
+.dw-s2-extract-menu { transform-origin: 118px 68px; animation: dw-s2-extract-menu 4.6s ease-out infinite; }
+.dw-s2-extracted-folder { transform-origin: 140px 108px; animation: dw-s2-extracted-folder 4.6s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+.dw-s2-cursor { animation: dw-s2-cursor 4.6s ease-in-out infinite; }
+
+/* Step 3: Chrome extensions -> Developer mode -> Load unpacked -> Exact folder selection */
+@keyframes dw-s3-cursor {
+  0%, 5% { transform: translate(76px, 102px); opacity: 0; }
+  11% { transform: translate(76px, 102px); opacity: 1; }
+  23% { transform: translate(234px, 28px); }
+  28% { transform: translate(234px, 28px) scale(0.86); }
+  33% { transform: translate(234px, 28px) scale(1); }
+  45% { transform: translate(64px, 56px); }
+  50% { transform: translate(64px, 56px) scale(0.86); }
+  55% { transform: translate(64px, 56px) scale(1); }
+  68% { transform: translate(164px, 76px); }
+  73% { transform: translate(164px, 76px) scale(0.86); }
+  78% { transform: translate(164px, 76px) scale(1); }
+  86% { transform: translate(232px, 108px); }
+  91% { transform: translate(232px, 108px) scale(0.86); }
+  95%, 98% { transform: translate(232px, 108px) scale(1); opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes dw-s3-dev-track {
+  0%, 26% { fill: rgba(255,255,255,0.22); }
+  31%, 96% { fill: #fa2d48; }
+  100% { fill: rgba(255,255,255,0.22); }
+}
+@keyframes dw-s3-dev-knob {
+  0%, 26% { transform: translateX(0); }
+  32%, 96% { transform: translateX(14px); }
+  100% { transform: translateX(0); }
+}
+@keyframes dw-s3-load-btn {
+  0%, 46% { opacity: 0.5; transform: scale(1); }
+  50%, 60% { opacity: 1; transform: scale(1.05); }
+  65%, 100% { opacity: 0.7; transform: scale(1); }
+}
+@keyframes dw-s3-picker {
+  0%, 52% { opacity: 0; transform: translateY(10px) scale(0.94); }
+  60%, 96% { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; }
+}
+@keyframes dw-s3-folder-row {
+  0%, 71% { fill: rgba(255,255,255,0.06); stroke: rgba(255,255,255,0.12); }
+  75%, 96% { fill: rgba(48,209,88,0.16); stroke: #30d158; }
+  100% { fill: rgba(255,255,255,0.06); stroke: rgba(255,255,255,0.12); }
+}
+@keyframes dw-s3-select-btn {
+  0%, 86% { transform: scale(1); filter: brightness(1); }
+  91%, 96% { transform: scale(1.06); filter: brightness(1.15); }
+  100% { transform: scale(1); filter: brightness(1); }
+}
+.dw-s3-cursor { animation: dw-s3-cursor 5.8s ease-in-out infinite; }
+.dw-s3-dev-track { animation: dw-s3-dev-track 5.8s linear infinite; }
+.dw-s3-dev-knob { animation: dw-s3-dev-knob 5.8s ease-in-out infinite; }
+.dw-s3-load-btn { transform-origin: 64px 55px; animation: dw-s3-load-btn 5.8s ease-in-out infinite; }
+.dw-s3-picker { animation: dw-s3-picker 5.8s ease-out infinite; }
+.dw-s3-folder-row { animation: dw-s3-folder-row 5.8s ease-in-out infinite; }
+.dw-s3-select-btn { transform-origin: 232px 108px; animation: dw-s3-select-btn 5.8s ease-in-out infinite; }
+
+/* Step 4: Extension toggle sliding on */
+@keyframes dw-s4-track {
+  0%, 24% { fill: rgba(255,255,255,0.22); }
+  36%, 86% { fill: #30d158; }
+  100% { fill: rgba(255,255,255,0.22); }
+}
+@keyframes dw-s4-knob {
+  0%, 24% { transform: translateX(0); }
+  36%, 86% { transform: translateX(18px); }
+  100% { transform: translateX(0); }
+}
+@keyframes dw-s4-badge {
+  0%, 34% { opacity: 0; transform: scale(0.9); }
+  46%, 86% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; }
+}
+.dw-s4-track { animation: dw-s4-track 3.6s ease-in-out infinite; }
+.dw-s4-knob { animation: dw-s4-knob 3.6s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+.dw-s4-badge { animation: dw-s4-badge 3.6s ease-out infinite; }
+
+/* Step 5: Chrome tab opening music.youtube.com + Google Sign-in */
+@keyframes dw-s5-tab {
+  0%, 10% { opacity: 0.45; transform: translateY(4px); }
+  20%, 92% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0.45; }
+}
+@keyframes dw-s5-cursor {
+  0%, 12% { transform: translate(140px, 95px); opacity: 0; }
+  20% { transform: translate(140px, 95px); opacity: 1; }
+  34% { transform: translate(224px, 53px); }
+  40% { transform: translate(224px, 53px) scale(0.86); }
+  45% { transform: translate(224px, 53px) scale(1); }
+  62% { transform: translate(148px, 84px); }
+  68% { transform: translate(148px, 84px) scale(0.86); }
+  74%, 82% { transform: translate(148px, 84px) scale(1); opacity: 1; }
+  90%, 100% { opacity: 0; }
+}
+@keyframes dw-s5-signin-btn {
+  0%, 42% { opacity: 1; transform: scale(1); }
+  46%, 94% { opacity: 0; transform: scale(0.9); }
+  100% { opacity: 1; }
+}
+@keyframes dw-s5-auth-card {
+  0%, 40% { opacity: 0; transform: translateY(6px) scale(0.94); }
+  48%, 73% { opacity: 1; transform: translateY(0) scale(1); }
+  80%, 100% { opacity: 0; transform: translateY(-4px) scale(0.96); }
+}
+@keyframes dw-s5-signed-in {
+  0%, 72% { opacity: 0; transform: scale(0.85); }
+  80%, 95% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; }
+}
+@keyframes dw-s5-bar {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
+}
+.dw-s5-tab { animation: dw-s5-tab 5.2s ease-in-out infinite; }
+.dw-s5-cursor { animation: dw-s5-cursor 5.2s ease-in-out infinite; }
+.dw-s5-signin-btn { transform-origin: 224px 53px; animation: dw-s5-signin-btn 5.2s ease-in-out infinite; }
+.dw-s5-auth-card { transform-origin: 140px 82px; animation: dw-s5-auth-card 5.2s ease-out infinite; }
+.dw-s5-signed-in { transform-origin: 224px 53px; animation: dw-s5-signed-in 5.2s ease-out infinite; }
+.dw-s5-bar-1 { transform-origin: center bottom; animation: dw-s5-bar 1.1s ease-in-out infinite; }
+.dw-s5-bar-2 { transform-origin: center bottom; animation: dw-s5-bar 0.9s ease-in-out 0.2s infinite; }
+.dw-s5-bar-3 { transform-origin: center bottom; animation: dw-s5-bar 1.2s ease-in-out 0.4s infinite; }
+
+/* Step 6: Two icons with pulsing line between them */
+@keyframes dw-s6-pulse {
+  0% { stroke-dashoffset: 64; opacity: 0.55; }
+  50% { opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0.55; }
+}
+@keyframes dw-s6-dot {
+  0% { transform: translateX(0); opacity: 0; }
+  15%, 85% { opacity: 1; }
+  100% { transform: translateX(96px); opacity: 0; }
+}
+.dw-s6-line { stroke-dasharray: 8 8; animation: dw-s6-pulse 1.8s linear infinite; }
+.dw-s6-dot { animation: dw-s6-dot 1.8s ease-in-out infinite; }
+
+/* Step 7: Success burst + confetti */
+@keyframes dw-s7-pop {
+  0% { transform: scale(0.5); opacity: 0; }
+  25%, 85% { transform: scale(1); opacity: 1; }
+  100% { transform: scale(0.96); opacity: 0.95; }
+}
+@keyframes dw-s7-confetti {
+  0%, 15% { transform: translateY(8px) scale(0); opacity: 0; }
+  40% { transform: translateY(-6px) scale(1); opacity: 1; }
+  85%, 100% { transform: translateY(10px) scale(0.8); opacity: 0; }
+}
+.dw-s7-pop { transform-origin: center; animation: dw-s7-pop 3.6s cubic-bezier(0.22, 1, 0.36, 1) infinite; }
+.dw-s7-confetti { transform-origin: center; animation: dw-s7-confetti 3.6s ease-out infinite; }

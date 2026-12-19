@@ -584,19 +584,11 @@ fun SettingsScreen(
                         SettingsRow(
                             iconPainter = painterResource(R.drawable.ic_dolby_atmos),
                             title = dolbyAtmosTitle,
-                            subtitle = stringResource(
-                                if (dolbyAtmosSupported) {
-                                    R.string.dolby_atmos_subtitle
-                                } else {
-                                    R.string.dolby_atmos_unavailable
-                                },
-                            ),
-                            enabled = dolbyAtmosSupported,
+                            subtitle = stringResource(R.string.dolby_atmos_subtitle),
                             trailing = {
                                 IosSwitch(
-                                    checked = dolbyAtmos && dolbyAtmosSupported,
+                                    checked = dolbyAtmos,
                                     onCheckedChange = AppSettings::setDolbyAtmos,
-                                    enabled = dolbyAtmosSupported,
                                 )
                             },
                             onClick = { AppSettings.setDolbyAtmos(!dolbyAtmos) },
@@ -1651,59 +1643,6 @@ fun SettingsScreen(
                 row(stringResource(R.string.wear_os_section), "watch", "wear os", "galaxy watch", "pixel watch", "install") {
                     WearOsSettingsRow(onClick = onWearOs)
                 }
-            }
-        }
-
-        if (shows(SettingsCategory.YOUR_DATA)) SearchableSettingsGroup(search, header = stringResource(R.string.your_data)) {
-            val replayTitle = stringResource(R.string.replay)
-            row(replayTitle, "stats", "history", "wrapped") {
-                SettingsRow(
-                    icon = SfIcons.BarChart,
-                    title = replayTitle,
-                    subtitle = stringResource(R.string.replay_subtitle),
-                    onClick = onOpenReplay,
-                )
-            }
-            val workOutGenresTitle = stringResource(R.string.work_out_genres)
-            row(workOutGenresTitle, "genre", "replay") {
-                SettingsRow(
-                    icon = SfIcons.LocalOffer,
-                    title = workOutGenresTitle,
-                    subtitle = if (replayGenres) {
-                        stringResource(R.string.replay_genres_enabled_subtitle)
-                    } else {
-                        stringResource(R.string.replay_genres_disabled_subtitle)
-                    },
-                    trailing = {
-                        IosSwitch(
-                            checked = replayGenres,
-                            onCheckedChange = AppSettings::setReplayGenres,
-                        )
-                    },
-                    onClick = { AppSettings.setReplayGenres(!replayGenres) },
-                )
-            }
-            val exportDataTitle = stringResource(R.string.export_data)
-            row(exportDataTitle, "backup") {
-                SettingsRow(
-                    icon = SfIcons.FileUpload,
-                    title = exportDataTitle,
-                    subtitle = exportStatus ?: stringResource(R.string.export_data_subtitle),
-                    onClick = { exportPicker.launch(Backup.suggestedName()) },
-                )
-            }
-            val importDataTitle = stringResource(R.string.import_data)
-            row(importDataTitle, "backup", "restore") {
-                SettingsRow(
-                    icon = SfIcons.FileDownload,
-                    title = importDataTitle,
-                    subtitle = importStatus ?: stringResource(R.string.import_data_subtitle),
-                    onClick = { confirmImport = true },
-                )
-            }
-            val driveBackupTitle = stringResource(R.string.drive_backup_title)
-            row(driveBackupTitle, "backup", "restore", "google", "drive", "cloud") {
-                DriveBackupSettingsRow(title = driveBackupTitle, onClick = onDriveBackup)
             }
         }
 
@@ -3036,30 +2975,28 @@ internal fun SegmentedControl(
  * they stay on the main page, where they always were.
  */
 enum class SettingsCategory(@param:StringRes val title: Int) {
-    DOWNLOADS(R.string.downloads),
-    PLAYBACK(R.string.playback),
-    CONTENT_PREFERENCES(R.string.content_preferences),
     APPEARANCE(R.string.appearance),
-    PERFORMANCE(R.string.performance),
-    LOCAL_MUSIC(R.string.local_music),
-    STORAGE(R.string.storage),
-    YOUR_DATA(R.string.your_data),
-    MISCELLANEOUS(R.string.miscellaneous),
+    CONTENT_PREFERENCES(R.string.content_preferences),
+    DOWNLOADS(R.string.downloads),
     LANGUAGE(R.string.language),
+    LOCAL_MUSIC(R.string.local_music),
+    MISCELLANEOUS(R.string.miscellaneous),
+    PERFORMANCE(R.string.performance),
+    PLAYBACK(R.string.playback),
+    STORAGE(R.string.storage),
     ;
 
     val icon: ImageVector
         get() = when (this) {
-            DOWNLOADS -> SfIcons.Download
-            PLAYBACK -> SfIcons.PlayCircle
-            CONTENT_PREFERENCES -> SfIcons.Video
             APPEARANCE -> SfIcons.Appearance
-            PERFORMANCE -> SfIcons.Performance
-            LOCAL_MUSIC -> SfIcons.LibraryMusic
-            STORAGE -> SfIcons.Storage
-            YOUR_DATA -> SfIcons.YourData
-            MISCELLANEOUS -> SfIcons.Miscellaneous
+            CONTENT_PREFERENCES -> SfIcons.Video
+            DOWNLOADS -> SfIcons.Download
             LANGUAGE -> SfIcons.Language
+            LOCAL_MUSIC -> SfIcons.LibraryMusic
+            MISCELLANEOUS -> SfIcons.Miscellaneous
+            PERFORMANCE -> SfIcons.Performance
+            PLAYBACK -> SfIcons.PlayCircle
+            STORAGE -> SfIcons.Storage
         }
 }
 
@@ -3073,15 +3010,19 @@ enum class SettingsChoiceKind(@param:StringRes val title: Int) {
     FONT(R.string.font),
 }
 
-/** The main page's list of categories: a glyph and a name each, and a chevron into it. */
+/** The main page's list of categories: a glyph and a name each, sorted alphabetically, and a chevron into it. */
 @Composable
 private fun SettingsCategoryList(onOpen: (SettingsCategory) -> Unit) {
+    val locale = Locale.getDefault()
+    val categories = SettingsCategory.entries
+        .map { it to stringResource(it.title) }
+        .sortedBy { it.second.lowercase(locale) }
     SettingsGroup {
-        SettingsCategory.entries.forEachIndexed { index, category ->
+        categories.forEachIndexed { index, (category, title) ->
             if (index > 0) RowDivider()
             SettingsRow(
                 icon = category.icon,
-                title = stringResource(category.title),
+                title = title,
                 onClick = { onOpen(category) },
             )
         }

@@ -628,7 +628,7 @@ object AppSettings {
      * option, honoured only while [liquidGlass] is on. Off by default: it costs
      * frames. Reduce dynamic blur overrides it.
      */
-    val progressiveBlur = MutableStateFlow(false)
+    val progressiveBlur = MutableStateFlow(true)
 
     /** Blurs unfocused lyric lines, keeping the active line sharp. */
     val lyricsBlur = MutableStateFlow(true)
@@ -1253,7 +1253,7 @@ object AppSettings {
         disableBlendEffects.value = prefs.getBoolean(KEY_DISABLE_BLEND_EFFECTS, false)
         liquidGlass.value = prefs.getBoolean(KEY_LIQUID_GLASS, DEFAULT_LIQUID_GLASS)
         glassPerformance.value = prefs.getBoolean(KEY_GLASS_PERFORMANCE, false)
-        progressiveBlur.value = prefs.getBoolean(KEY_PROGRESSIVE_BLUR, false)
+        progressiveBlur.value = prefs.getBoolean(KEY_PROGRESSIVE_BLUR, true)
         lyricsBlur.value = prefs.getBoolean(KEY_LYRICS_BLUR, true)
         lyricsOffsetMs.value = prefs.getInt(KEY_LYRICS_OFFSET_MS, 0)
             .coerceIn(MIN_LYRICS_OFFSET_MS, MAX_LYRICS_OFFSET_MS)

@@ -13,7 +13,8 @@ import { analyzer } from '../analysis/analyzer';
 import type { Deck } from './deck';
 import type { Candidate } from './selector';
 import { scheduleTransition, plannedBars, MIN_GRID_CONFIDENCE, type TransitionPlan } from './transition-scheduler';
-import { asOutgoing, gridOf, phraseAtOrBefore } from './grid';
+import { asOutgoing, gridOf, phraseAtOrAfter, phraseAtOrBefore } from './grid';
+import { computeMixWindow, FALLBACK_CROSSFADE_SEC } from './mixWindow';
 import type { LoopDeck } from './loopDeck';
 import {
   IN_REGION_SEC,
@@ -136,6 +137,8 @@ export class AutoDJ {
   private loopTimes: LoopMixTimes | null = null;
   private loopDecks: [LoopDeck, LoopDeck] | null = null;
   private beatSec: number | null = null;
+  private outSungKey: string | null = null;
+  private outLastLyricEndSec: number | null = null;
 
   constructor(
     private host: AutomixHost,
@@ -306,6 +309,24 @@ export class AutoDJ {
         this.candidates = [];
         this.window = null;
         this.loopPlan = null;
+        this.outSungKey = null;
+        this.outLastLyricEndSec = null;
+      }
+      if (this.outSungKey !== playing.videoId) {
+        const lyricKey = playing.videoId;
+        this.outSungKey = lyricKey;
+        void this.host.sungSpans(lyricKey).then((spans) => {
+          if (this.currentKey !== lyricKey) return;
+          if (!spans || spans.length === 0) {
+            this.outLastLyricEndSec = null;
+            return;
+          }
+          let maxEnd = 0;
+          for (const [, end] of spans) {
+            if (Number.isFinite(end) && end > maxEnd) maxEnd = end;
+          }
+          this.outLastLyricEndSec = maxEnd > 0 ? maxEnd : null;
+        }).catch(() => {});
       }
       front.anchor();
       analyzer.request(playing.videoId, tags(playing), true);
@@ -347,11 +368,16 @@ export class AutoDJ {
       }
 
       const ready = this.nextKey !== null && this.nextLoadedKey === this.nextKey;
+      const trackRem = this.trackRemaining();
+      const canEmergencyMix =
+        Number.isFinite(remaining) &&
+        trackRem < EMERGENCY_REMAINING_SEC &&
+        (this.outLastLyricEndSec === null || (front.expectedTrackTime ?? 0) >= this.outLastLyricEndSec + 1.5);
       if (ready && remaining < SCHEDULE_WINDOW_SEC && this.loopPlan) {
         await this.scheduleLoop(cur);
       } else if (ready && remaining < SCHEDULE_WINDOW_SEC) {
         this.scheduleBlend(cur, false);
-      } else if (ready && this.trackRemaining() < EMERGENCY_REMAINING_SEC) {
+      } else if (ready && canEmergencyMix) {
         this.scheduleBlend(cur, true);
       }
       this.push();
@@ -365,21 +391,50 @@ export class AutoDJ {
     const front = this.host.front();
     const now = this.host.ctx.currentTime;
     const pos = front.expectedTrackTime ?? 0;
+    const actualDur = front.durationSec;
+    if (!Number.isFinite(actualDur) || actualDur <= 0) {
+      this.window = null;
+      this.beatSec = null;
+      return Infinity;
+    }
+
     if (this.loopPlan && this.loopPlan.out.loop[0] > pos + 1) {
-      // the loop mix starts where the outgoing loop does; that's the stretch the seek bar shows
-      const [start, end] = this.loopPlan.out.loop;
-      this.window = { videoId: cur.fileKey, startSec: start, endSec: end };
-      this.beatSec = this.loopPlan.out.beatSec;
-      const t0 = front.timeline.ctxTimeAt(start, now);
-      return t0 === null ? 0 : Math.max(0, t0 - now);
+      const safeLoop = computeMixWindow({
+        actualDurationSec: actualDur,
+        analysisDurationSec: this.bothAnalyzed ? cur.durationSec : null,
+        outroStartSec: this.loopPlan.out.loop[0],
+        lastLyricEndSec: this.outLastLyricEndSec,
+        desiredBlendSec: this.loopPlan.out.loop[1] - this.loopPlan.out.loop[0],
+      });
+      if (safeLoop && this.loopPlan.out.loop[0] >= safeLoop.earliestAllowedSec) {
+        // the loop mix starts where the outgoing loop does; that's the stretch the seek bar shows
+        const [start, end] = this.loopPlan.out.loop;
+        this.window = { videoId: cur.fileKey, startSec: start, endSec: end };
+        this.beatSec = this.loopPlan.out.beatSec;
+        const t0 = front.timeline.ctxTimeAt(start, now);
+        return t0 === null ? 0 : Math.max(0, t0 - now);
+      }
+      this.loopPlan = null;
     }
     if (this.loopPlan) this.loopPlan = null; // the playhead went past it
+
     const grid = gridOf(cur);
     if (!grid || cur.gridConfidence < MIN_GRID_CONFIDENCE) {
-      const target = (cur.outroStartSec ?? cur.durationSec) - 12;
-      this.window = { videoId: cur.fileKey, startSec: Math.max(0, target), endSec: Math.max(0, target) + 12 };
+      const safeWindow = computeMixWindow({
+        actualDurationSec: actualDur,
+        analysisDurationSec: this.bothAnalyzed ? cur.durationSec : null,
+        outroStartSec: cur.outroStartSec,
+        lastLyricEndSec: this.outLastLyricEndSec,
+        desiredBlendSec: FALLBACK_CROSSFADE_SEC,
+      });
+      if (!safeWindow) {
+        this.window = null;
+        this.beatSec = null;
+        return Infinity;
+      }
+      this.window = { videoId: cur.fileKey, startSec: safeWindow.startSec, endSec: safeWindow.endSec };
       this.beatSec = null;
-      return Math.max(0, target - pos);
+      return Math.max(0, safeWindow.startSec - pos);
     }
     const outRate = front.timeline.rateAt(now) || 1;
     const effBpm = grid.bpm * outRate;
@@ -388,8 +443,26 @@ export class AutoDJ {
     const bars = plannedBars(this.transitionBars, cur, next ?? null, outRate);
     const blendOutputSec = bars * 4 * (60 / effBpm);
     const blendInputSec = blendOutputSec * outRate;
-    let mixOut = phraseAtOrBefore(grid, (cur.outroStartSec ?? cur.durationSec) - blendInputSec);
-    mixOut = Math.min(mixOut, phraseAtOrBefore(grid, cur.durationSec - blendInputSec - grid.barSec));
+    const safeWindow = computeMixWindow({
+      actualDurationSec: actualDur,
+      analysisDurationSec: this.bothAnalyzed ? cur.durationSec : null,
+      outroStartSec: cur.outroStartSec,
+      lastLyricEndSec: this.outLastLyricEndSec,
+      desiredBlendSec: blendInputSec,
+    });
+    if (!safeWindow) {
+      this.window = null;
+      this.beatSec = null;
+      return Infinity;
+    }
+    const phraseTarget = phraseAtOrBefore(grid, safeWindow.startSec);
+    let mixOut = phraseTarget >= safeWindow.earliestAllowedSec
+      ? phraseTarget
+      : phraseAtOrAfter(grid, safeWindow.earliestAllowedSec);
+    const latestPhrase = phraseAtOrBefore(grid, actualDur - blendInputSec - grid.barSec);
+    if (latestPhrase >= safeWindow.earliestAllowedSec) {
+      mixOut = Math.min(mixOut, latestPhrase);
+    }
     this.window = { videoId: cur.fileKey, startSec: mixOut, endSec: mixOut + blendInputSec };
     this.beatSec = grid.beatSec / outRate;
     const t0 = front.timeline.ctxTimeAt(mixOut, now);
@@ -398,6 +471,7 @@ export class AutoDJ {
 
   private trackRemaining(): number {
     const front = this.host.front();
+    if (!Number.isFinite(front.durationSec) || front.durationSec <= 0) return Infinity;
     const pos = front.expectedTrackTime ?? 0;
     return front.durationSec - pos;
   }
@@ -426,6 +500,8 @@ export class AutoDJ {
       fromAnalysis: cur,
       toAnalysis: next,
       bars: this.transitionBars,
+      actualDurationSec: from.durationSec,
+      lastLyricEndSec: this.outLastLyricEndSec,
       forceNow,
     });
     this.blend = { from, to, handedOff: false };

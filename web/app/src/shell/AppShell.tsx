@@ -18,6 +18,7 @@ import { useUi } from '@/state/ui';
 import { UpdateDialog } from '@/updates/UpdateDialog';
 import { startUpdateChannel } from '@/updates/useAppUpdate';
 import { useKeyboardShortcuts } from './useKeyboardShortcuts';
+import { useTwoFingerSwipe } from './useTwoFingerSwipe';
 import { Banner, bannerButtonClass } from './Banner';
 import { MobileTopBar } from './MobileTopBar';
 import { PlayerBar } from './PlayerBar';
@@ -35,6 +36,7 @@ const FullScreenPlayer = lazy(() => import('./FullScreenPlayer').then((m) => ({ 
  */
 export function AppShell() {
   useKeyboardShortcuts();
+  useTwoFingerSwipe();
   useDiscordPresence();
   // Listen Together: pick a party back up after a reload, and keep the player in step with it.
   useEffect(() => {

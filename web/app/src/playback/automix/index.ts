@@ -25,16 +25,23 @@ export interface AutomixGraph {
  * routed only once, so this is for the life of the page; from then on the
  * elements stay at volume 1 and the graph carries volume and crossfades.
  */
+export interface SharedAudioTarget {
+  ctx: AudioContext;
+  master: GainNode;
+  sources: MediaElementAudioSourceNode[];
+}
+
 export function createAutomixGraph(
   audios: HTMLAudioElement[],
   host: (decks: Deck[]) => Omit<AutomixHost, 'ctx' | 'loopDecks'>,
   onUpdate?: (snap: AutoDJSnapshot) => void,
+  shared?: SharedAudioTarget,
 ): AutomixGraph {
-  const ctx = new AudioContext({ latencyHint: 'playback' });
+  const ctx = shared?.ctx ?? new AudioContext({ latencyHint: 'playback' });
   void ctx.resume();
-  const master = new GainNode(ctx, { gain: 1 });
-  master.connect(ctx.destination);
-  const decks = audios.map((audio, n) => new Deck(n === 0 ? 'A' : 'B', ctx, audio, master));
+  const master = shared?.master ?? new GainNode(ctx, { gain: 1 });
+  if (!shared) master.connect(ctx.destination);
+  const decks = audios.map((audio, n) => new Deck(n === 0 ? 'A' : 'B', ctx, audio, master, shared?.sources[n]));
   // the loop mix's stretch decks (AutoMix's own), built the first time a loop mix is prepared
   let loops: Promise<[LoopDeck, LoopDeck]> | null = null;
   const loopDecks = () => (loops ??= Promise.all([LoopDeck.create(ctx, master), LoopDeck.create(ctx, master)]));

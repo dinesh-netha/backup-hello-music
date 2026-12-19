@@ -18,6 +18,7 @@ import { usePlayer } from '@/state/player';
 import { useUi } from '@/state/ui';
 import { setVideoMode, useCanShowVideo, useVideoMode } from '@/state/video';
 import { Lcd } from './Lcd';
+import { useSwipeTrackGesture } from './swipeTrack';
 import { fadeForVolume, VolumeControl } from './VolumeControl';
 
 const control = 'grid place-items-center rounded-[6px]';
@@ -48,6 +49,7 @@ export function PlayerBar() {
   const repeat = usePlayer((s) => s.repeat);
   const { togglePlay, next, previous, toggleShuffle, cycleRepeat } = usePlayer.getState();
   const [volumeOpen, setVolumeOpen] = useState(false);
+  const swipe = useSwipeTrackGesture();
 
   return (
     // The side panel overlays the page; the pill re-centres in what's left.
@@ -59,6 +61,8 @@ export function PlayerBar() {
         className="glass-pill group/pill pointer-events-auto relative grid h-(--player-pill-height) w-[min(var(--player-pill-max-width),90%)] grid-cols-[auto_minmax(180px,1fr)_auto] items-center rounded-pill px-[18px] text-white/85"
         role="region"
         aria-label="Player"
+        style={swipe.style}
+        {...swipe.handlers}
       >
         <div
           // Apple's spacing: the five controls sit about 32px apart, centre to centre.

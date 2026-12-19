@@ -1646,4 +1646,12 @@
     <string name="allow">İzin ver</string>
     <string name="startup_permissions_message">Hello Music; oynatma kontrolleri, yerel şarkılar ve kulaklıklar için Bildirimler, Müzik ve Ses ve Bluetooth izinlerine ihtiyaç duyar.</string>
     <string name="startup_permissions_title">İzinleri ver</string>
+    <string name="auto_music_library">Müzik Kitaplığı</string>
+    <string name="auto_languages">Diller</string>
+    <string name="auto_repeat_all">Tümünü tekrarla</string>
+    <string name="auto_repeat_one">Birini tekrarla</string>
+    <string name="auto_repeat_off">Tekrarı kapat</string>
+    <string name="replay_not_enough_listening">Henüz yeterli dinleme yok</string>
+    <string name="replay_sign_in_prompt">Dinleme istatistiklerinizi görmek için oturum açın</string>
+    <string name="top_on_spotify">Spotify’da En İyiler</string>
 </resources>

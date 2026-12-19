@@ -29,7 +29,9 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.ui.draw.clip
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.Icon
@@ -237,62 +239,51 @@ internal fun VideoCornerControls(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onSwitchToArtwork != null) {
-            Row(
-                modifier = Modifier
-                    .height(30.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color.Black.copy(alpha = 0.44f))
-                    .clickable(onClick = onSwitchToArtwork)
-                    .padding(horizontal = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Album,
-                    contentDescription = "Show Album Art",
-                    tint = Color.White,
-                    modifier = Modifier.size(15.dp),
-                )
-                Text(
-                    text = "Album Art",
-                    color = Color.White,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                )
+            VideoGlassPill(onClick = onSwitchToArtwork) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Album,
+                        contentDescription = "Show Album Art",
+                        tint = Color.White,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Text(
+                        text = "Album Art",
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                    )
+                }
             }
         }
         if (onOpenSongInfo != null) {
-            Box(
-                modifier = Modifier
-                    .size(30.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color.Black.copy(alpha = 0.44f))
-                    .clickable(onClick = onOpenSongInfo),
-                contentAlignment = Alignment.Center,
+            VideoGlassPill(
+                onClick = onOpenSongInfo,
+                modifier = Modifier.size(30.dp),
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Info,
                     contentDescription = "Song Information",
                     tint = Color.White,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(17.dp),
                 )
             }
         }
         VideoQualityBox(onClick = onOpenQuality)
-        Box(
-            modifier = Modifier
-                .size(30.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(Color.Black.copy(alpha = 0.38f))
-                .clickable(onClick = onToggleFullscreen),
-            contentAlignment = Alignment.Center,
+        VideoGlassPill(
+            onClick = onToggleFullscreen,
+            modifier = Modifier.size(30.dp),
         ) {
             Icon(
                 imageVector = if (fullscreen) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
                 contentDescription = null,
                 tint = Color.White,
-                modifier = Modifier.size(22.dp),
+                modifier = Modifier.size(20.dp),
             )
         }
     }
@@ -308,33 +299,65 @@ private fun MusicVideoQualityUi.selected(): Int? =
  * 1080p). Nothing until the renditions are known and there is a choice to make.
  */
 @Composable
+private fun VideoGlassPill(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    Box(
+        modifier = modifier
+            .height(30.dp)
+            .clip(CircleShape)
+            .background(Color(0xFF14181F).copy(alpha = 0.44f))
+            .background(
+                Brush.verticalGradient(
+                    0f to Color.White.copy(alpha = 0.16f),
+                    0.45f to Color.White.copy(alpha = 0.04f),
+                    1f to Color.White.copy(alpha = 0.08f),
+                ),
+            )
+            .glassRim(CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        content()
+    }
+}
+
+@Composable
 private fun VideoQualityBox(onClick: () -> Unit) {
     val quality by PlayerPlatform.host.musicVideoQuality.collectAsStateWithLifecycle()
     if (quality.heights.size < 2) return
     val label = quality.selected()?.let(::videoQualityLabel) ?: "Auto"
-    Box(
-        modifier = Modifier
-            .height(30.dp)
-            .widthIn(min = 44.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(Color.Black.copy(alpha = 0.38f))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp),
-        contentAlignment = Alignment.Center,
+    VideoGlassPill(
+        onClick = onClick,
+        modifier = Modifier.widthIn(min = 56.dp),
     ) {
         AnimatedContent(
             targetState = label,
             transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(220)) },
             label = "videoQualityLabel",
         ) { text ->
-            Text(
-                text = text,
-                color = Color.White.copy(alpha = 0.85f),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 0.4.sp,
-                maxLines = 1,
-            )
+            Row(
+                modifier = Modifier.padding(start = 11.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(1.dp),
+            ) {
+                Text(
+                    text = text,
+                    color = Color.White.copy(alpha = 0.94f),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.2.sp,
+                    maxLines = 1,
+                )
+                Icon(
+                    imageVector = Icons.Rounded.ArrowDropDown,
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.9f),
+                    modifier = Modifier.size(16.dp),
+                )
+            }
         }
     }
 }

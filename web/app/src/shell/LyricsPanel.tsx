@@ -96,48 +96,64 @@ const GLASS_CONTROLS = `
   .download-controls .format-select {
     appearance: base-select;
     -webkit-appearance: base-select;
-    background: rgb(45 45 48 / 0.55) !important;
-    -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
-    backdrop-filter: blur(24px) saturate(180%) !important;
-    border: 1px solid rgb(255 255 255 / 0.12) !important;
-    box-shadow: 0 4px 14px rgb(0 0 0 / 0.25), inset 0 1px 0 rgb(255 255 255 / 0.15) !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 5px !important;
+    height: 28px !important;
+    line-height: 1 !important;
+    background: #f6f6f6b8 !important;
+    -webkit-backdrop-filter: saturate(2.2) blur(32px) !important;
+    backdrop-filter: saturate(2.2) blur(32px) !important;
+    border: none !important;
+    box-shadow: 0 0 0 0.5px #3c3c434a, 0 10px 40px #0000001a !important;
     border-radius: 9999px !important;
-    color: rgb(255 255 255 / 0.92) !important;
-    padding: 4px 10px !important;
+    color: #1d1d1f !important;
+    font-weight: 600 !important;
+    padding: 0 12px !important;
     outline: none !important;
+    transition: background-color 0.15s ease !important;
+  }
+  .download-controls .format-select::picker-icon {
+    display: inline-flex !important;
+    align-items: center !important;
+    line-height: 1 !important;
+    margin: 0 !important;
   }
   .download-controls .format-select:hover,
-  .download-controls .format-select:focus-visible {
-    background: rgb(60 60 64 / 0.65) !important;
-    border-color: rgb(255 255 255 / 0.22) !important;
+  .download-controls .format-select:focus-visible,
+  .download-controls .format-select:open {
+    background: #ffffffd6 !important;
+    border: none !important;
     outline: none !important;
   }
   .download-controls .format-select::picker(select) {
     appearance: base-select;
-    background: rgb(45 45 48 / 0.55) !important;
-    -webkit-backdrop-filter: blur(24px) saturate(180%) !important;
-    backdrop-filter: blur(24px) saturate(180%) !important;
-    border: 1px solid rgb(255 255 255 / 0.12) !important;
-    box-shadow: 0 10px 30px rgb(0 0 0 / 0.35), inset 0 1px 0 rgb(255 255 255 / 0.15) !important;
-    border-radius: 12px !important;
-    padding: 4px !important;
-    margin-top: 4px !important;
-    color: rgb(255 255 255 / 0.9) !important;
+    background: #f6f6f6b8 !important;
+    -webkit-backdrop-filter: saturate(2.2) blur(32px) !important;
+    backdrop-filter: saturate(2.2) blur(32px) !important;
+    border: none !important;
+    box-shadow: 0 0 0 0.5px #3c3c434a, 0 10px 40px #0000001a !important;
+    border-radius: 10px !important;
+    padding: 5px !important;
+    margin-top: 6px !important;
+    color: #1d1d1f !important;
   }
   .download-controls .format-select option {
     background: transparent !important;
-    color: rgb(255 255 255 / 0.88) !important;
-    border-radius: 8px !important;
+    color: #1d1d1f !important;
+    border-radius: 5px !important;
     padding: 6px 10px !important;
   }
   .download-controls .format-select option:hover,
   .download-controls .format-select option:focus {
-    background: rgb(255 255 255 / 0.14) !important;
-    color: #fff !important;
+    background: rgb(0 0 0 / 0.08) !important;
+    color: #000 !important;
   }
   .download-controls .format-select option:checked {
-    background: rgb(255 255 255 / 0.2) !important;
-    color: #fff !important;
+    background: rgb(0 0 0 / 0.10) !important;
+    color: #000 !important;
+    font-weight: 600 !important;
   }
 `;
 

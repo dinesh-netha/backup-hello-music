@@ -1660,4 +1660,12 @@
     <string name="allow">允許</string>
     <string name="startup_permissions_message">Hello Music 需要通知、音樂與音訊及藍牙權限，以用於播放控制、本機歌曲與耳機連線。</string>
     <string name="startup_permissions_title">授予權限</string>
+    <string name="auto_music_library">音樂資料庫</string>
+    <string name="auto_languages">語言</string>
+    <string name="auto_repeat_all">全部重複</string>
+    <string name="auto_repeat_one">單曲重複</string>
+    <string name="auto_repeat_off">關閉重複播放</string>
+    <string name="replay_not_enough_listening">聆聽紀錄還不夠多</string>
+    <string name="replay_sign_in_prompt">登入以查看你的聆聽統計</string>
+    <string name="top_on_spotify">Spotify 熱門</string>
 </resources>

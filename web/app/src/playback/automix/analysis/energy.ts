@@ -41,8 +41,8 @@ export function detectIntroOutro(curve: number[], windowSec: number, durationSec
       break;
     }
   }
-  // sanity clamps: intro within first third, outro within last half
+  // sanity clamps: intro within first third, outro only in the real tail
   introEnd = Math.min(introEnd, durationSec / 3);
-  outroStart = Math.max(outroStart, durationSec / 2);
+  outroStart = Math.max(outroStart, durationSec - 30, durationSec * 0.78);
   return { introEndSec: introEnd, outroStartSec: outroStart };
 }

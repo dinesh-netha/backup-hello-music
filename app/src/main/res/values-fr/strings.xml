@@ -1695,4 +1695,12 @@
     <string name="allow">Autoriser</string>
     <string name="startup_permissions_message">Hello Music a besoin des autorisations Notifications, Musique et audio et Bluetooth pour la lecture, les fichiers locaux et les casques.</string>
     <string name="startup_permissions_title">Autoriser les permissions</string>
+    <string name="auto_music_library">Bibliothèque musicale</string>
+    <string name="auto_languages">Langues</string>
+    <string name="auto_repeat_all">Tout répéter</string>
+    <string name="auto_repeat_one">Répéter le titre</string>
+    <string name="auto_repeat_off">Désactiver la répétition</string>
+    <string name="replay_not_enough_listening">Pas encore assez d’écoutes</string>
+    <string name="replay_sign_in_prompt">Connectez-vous pour voir vos statistiques d’écoute</string>
+    <string name="top_on_spotify">Top sur Spotify</string>
 </resources>

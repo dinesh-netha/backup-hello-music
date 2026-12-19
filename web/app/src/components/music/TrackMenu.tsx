@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight, EyeOff, ListEnd, ListPlus, ListStart, MoreHorizontal, Star } from 'lucide-react';
+import { AudioLines, ChevronLeft, ChevronRight, EyeOff, ListEnd, ListPlus, ListStart, MoreHorizontal, Star } from 'lucide-react';
 import { dislikeTrack } from '@/recommend/signals';
 import { useCallback, useEffect, useState } from 'react';
 import { Menu, MenuHeader, MenuItem, MenuSeparator, type MenuPlacement } from '@/components/Menu';
@@ -10,7 +10,7 @@ import {
   useSignedIn,
 } from '@/data/music/queries';
 import type { Track } from '@/data/music/types';
-import { usePlayer } from '@/state/player';
+import { CROSSFADE_CHOICES, usePlayer } from '@/state/player';
 
 function PlaylistChoices({ videoId, onDone, onBack }: { videoId: string; onDone: () => void; onBack: () => void }) {
   const options = usePlaylistOptions(videoId, true);
@@ -52,6 +52,42 @@ function PlaylistChoices({ videoId, onDone, onBack }: { videoId: string; onDone:
   );
 }
 
+function CrossfadeChoices({ onDone, onBack }: { onDone: () => void; onBack: () => void }) {
+  const crossfadeSec = usePlayer((s) => s.crossfadeSec);
+  const automix = usePlayer((s) => s.automix);
+  const { setCrossfade, setAutomix } = usePlayer.getState();
+  return (
+    <>
+      <MenuItem icon={<ChevronLeft size={14} />} onSelect={onBack}>
+        Back
+      </MenuItem>
+      <MenuSeparator />
+      <MenuHeader>Crossfade</MenuHeader>
+      {CROSSFADE_CHOICES.map((seconds) => (
+        <MenuItem
+          key={seconds}
+          checked={!automix && crossfadeSec === seconds}
+          onSelect={() => {
+            setCrossfade(seconds);
+            onDone();
+          }}
+        >
+          {seconds === 0 ? 'Off' : `${seconds} seconds`}
+        </MenuItem>
+      ))}
+      <MenuItem
+        checked={automix}
+        onSelect={() => {
+          setAutomix(true);
+          onDone();
+        }}
+      >
+        Automix
+      </MenuItem>
+    </>
+  );
+}
+
 /** Favorite and Add to Playlist: the account's actions, signed in only. */
 function AccountItems({ track, onClose, onPlaylists }: { track: Track; onClose: () => void; onPlaylists: () => void }) {
   const status = useLikeStatus(track.videoId);
@@ -78,12 +114,18 @@ function AccountItems({ track, onClose, onPlaylists }: { track: Track; onClose: 
 }
 
 function TrackMenuItems({ track, onClose }: { track: Track; onClose: () => void }) {
-  const [view, setView] = useState<'main' | 'playlists'>('main');
+  const [view, setView] = useState<'main' | 'playlists' | 'crossfade'>('main');
   const signedIn = useSignedIn();
+  const automix = usePlayer((s) => s.automix);
+  const crossfadeSec = usePlayer((s) => s.crossfadeSec);
   if (view === 'playlists') {
     return <PlaylistChoices videoId={track.videoId} onDone={onClose} onBack={() => setView('main')} />;
   }
+  if (view === 'crossfade') {
+    return <CrossfadeChoices onDone={onClose} onBack={() => setView('main')} />;
+  }
   const { playNext, addToQueue } = usePlayer.getState();
+  const crossfadeLabel = automix ? 'Automix' : crossfadeSec === 0 ? 'Off' : `${crossfadeSec}s`;
   return (
     <>
       <MenuItem icon={<ListStart size={15} />} onSelect={() => (onClose(), playNext([track]))}>
@@ -91,6 +133,18 @@ function TrackMenuItems({ track, onClose }: { track: Track; onClose: () => void 
       </MenuItem>
       <MenuItem icon={<ListEnd size={15} />} onSelect={() => (onClose(), addToQueue([track]))}>
         Add to Queue
+      </MenuItem>
+      <MenuItem
+        icon={<AudioLines size={15} />}
+        trailing={
+          <span className="inline-flex items-center gap-1 text-tertiary">
+            <span>{crossfadeLabel}</span>
+            <ChevronRight size={14} />
+          </span>
+        }
+        onSelect={() => setView('crossfade')}
+      >
+        Crossfade
       </MenuItem>
       {signedIn && <AccountItems track={track} onClose={onClose} onPlaylists={() => setView('playlists')} />}
       <MenuSeparator />

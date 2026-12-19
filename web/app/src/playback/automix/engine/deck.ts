@@ -78,6 +78,7 @@ export class Deck {
     readonly ctx: AudioContext,
     readonly audio: HTMLAudioElement,
     destination: AudioNode,
+    existingSource?: MediaElementAudioSourceNode,
   ) {
     this.eq = new ThreeBandEQ(ctx);
     this.gain = new GainNode(ctx, { gain: 1 });
@@ -86,7 +87,9 @@ export class Deck {
       highpass: new BiquadFilterNode(ctx, { type: 'highpass', frequency: 20, Q: 0.7 }),
       lowpass: new BiquadFilterNode(ctx, { type: 'lowpass', frequency: 20000, Q: 0.7 }),
     };
-    ctx.createMediaElementSource(audio).connect(this.eq.input);
+    const source = existingSource ?? ctx.createMediaElementSource(audio);
+    source.disconnect();
+    source.connect(this.eq.input);
     this.eq.output.connect(this.sweep.highpass).connect(this.sweep.lowpass).connect(this.gain).connect(this.fader).connect(destination);
     audio.preservesPitch = true;
   }

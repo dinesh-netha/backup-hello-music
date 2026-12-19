@@ -1741,4 +1741,12 @@
     <string name="allow">Zezwól</string>
     <string name="startup_permissions_message">Hello Music potrzebuje uprawnień do powiadomień, muzyki i dźwięku oraz Bluetooth do sterowania, lokalnych utworów i słuchawek.</string>
     <string name="startup_permissions_title">Zezwól na uprawnienia</string>
+    <string name="auto_music_library">Biblioteka muzyki</string>
+    <string name="auto_languages">Języki</string>
+    <string name="auto_repeat_all">Powtarzaj wszystko</string>
+    <string name="auto_repeat_one">Powtarzaj jeden</string>
+    <string name="auto_repeat_off">Wyłącz powtarzanie</string>
+    <string name="replay_not_enough_listening">Za mało odsłuchań</string>
+    <string name="replay_sign_in_prompt">Zaloguj się, aby zobaczyć statystyki słuchania</string>
+    <string name="top_on_spotify">Top w Spotify</string>
 </resources>

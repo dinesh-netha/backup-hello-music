@@ -113,6 +113,7 @@ object ListeningStats {
         directory = File(context.filesDir, DIRECTORY)
         // Other devices' months, added in by [summary]; see PeerListening.
         PeerListening.init(context)
+        ImportedHistoryStore.init(context)
         // Opening a month means reading and parsing it, and the first thing to
         // ask for one is the playback sampler — on the main thread, a few
         // seconds into the first track. Done here instead, it has happened long
@@ -341,8 +342,12 @@ object ListeningStats {
         // adding them is the whole of the merge. Own first so that where two
         // entries fold into one row (a local file, say), the id that survives
         // is one this phone can open.
-        fun monthBuckets(month: YearMonth): List<StoredBucket> =
-            listOfNotNull(read(month.toString())) + PeerListening.buckets(month.toString())
+        fun monthBuckets(month: YearMonth): List<StoredBucket> {
+            val local = read(month.toString())
+            val localTrackIds = local?.tracks?.map { it.id }?.toSet().orEmpty()
+            val imported = ImportedHistoryStore.bucketForMonth(month, localTrackIds)
+            return listOfNotNull(local, imported) + PeerListening.buckets(month.toString())
+        }
         when {
             period.needsDayFilter() -> {
                 // Week may span two months: read both, filter by day.
@@ -415,9 +420,13 @@ object ListeningStats {
         ReplayYearData(year, summary, dayMs, monthTops, busiestDaySong)
     }
 
-    /** This device's copy of [month], then every other device's. See [summary]. */
-    private fun bucketsOf(month: YearMonth): List<StoredBucket> =
-        listOfNotNull(read(month.toString())) + PeerListening.buckets(month.toString())
+    /** This device's copy of [month], then imported history & other devices'. See [summary]. */
+    private fun bucketsOf(month: YearMonth): List<StoredBucket> {
+        val local = read(month.toString())
+        val localTrackIds = local?.tracks?.map { it.id }?.toSet().orEmpty()
+        val imported = ImportedHistoryStore.bucketForMonth(month, localTrackIds)
+        return listOfNotNull(local, imported) + PeerListening.buckets(month.toString())
+    }
 
     /** Every month with a file, oldest first. */
     fun months(): List<YearMonth> {
@@ -434,7 +443,13 @@ object ListeningStats {
      * oldest first: what the Replay reads, where [months] is what this device
      * owns and uploads.
      */
-    fun allMonths(): List<YearMonth> = (months() + PeerListening.months()).distinct().sorted()
+    fun allMonths(): List<YearMonth> = (months() + ImportedHistoryStore.months() + PeerListening.months()).distinct().sorted()
+
+    /** Imported account history was refreshed or cleared on sign-out. */
+    fun invalidateImported() {
+        version++
+        cached = null
+    }
 
     /**
      * Another device's months have been downloaded or dropped: the summary

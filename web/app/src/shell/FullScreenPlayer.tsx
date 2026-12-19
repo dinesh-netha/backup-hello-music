@@ -41,6 +41,7 @@ import { SongInfoPanel } from './SongInfoPanel';
 import { albumPageFor } from './nowPlayingLinks';
 import { UpNext } from './UpNext';
 import { MixWindowHighlight, NerdStats } from './NerdStats';
+import { useSwipeTrackGesture } from './swipeTrack';
 import { useScrubber } from './useScrubber';
 import { VideoQuality } from './VideoQuality';
 
@@ -207,6 +208,7 @@ export function FullScreenPlayer() {
   const idleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastWakeAt = useRef(0);
   const browserFullScreen = useBrowserFullScreen();
+  const swipe = useSwipeTrackGesture();
   const close = useRef<HTMLButtonElement>(null);
   // Whether this player put the page in the browser's full screen, so closing it leaves it again.
   const enteredBrowserFullScreen = useRef(false);
@@ -420,6 +422,8 @@ export function FullScreenPlayer() {
                 ? ' aspect-video overflow-hidden bg-black'
                 : ' aspect-square scale-100 shadow-[0_14px_38px_rgb(0_0_0/0.34),0_2px_10px_rgb(0_0_0/0.22)] ring-1 ring-inset ring-white/8'
             }${column && !videoRequested ? ' max-md:hidden' : ''}${column && videoRequested ? ' max-md:w-full max-md:max-h-[28dvh]' : ''}${theater ? ' hidden' : ''}`}
+            style={video ? undefined : swipe.style}
+            {...(video ? undefined : swipe.handlers)}
           >
             {/* Keep the exact same track artwork before and after opening fullscreen, upgraded to its native =s0 master. */}
             <AlbumArtwork

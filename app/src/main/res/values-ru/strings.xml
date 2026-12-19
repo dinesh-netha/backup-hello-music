@@ -1733,4 +1733,12 @@
     <string name="allow">Разрешить</string>
     <string name="startup_permissions_message">Hello Music требуются разрешения на уведомления, музыку и аудио и Bluetooth для управления, локальных треков и наушников.</string>
     <string name="startup_permissions_title">Разрешить доступ</string>
+    <string name="auto_music_library">Медиатека</string>
+    <string name="auto_languages">Языки</string>
+    <string name="auto_repeat_all">Повторять все</string>
+    <string name="auto_repeat_one">Повторять один</string>
+    <string name="auto_repeat_off">Выключить повтор</string>
+    <string name="replay_not_enough_listening">Пока недостаточно прослушиваний</string>
+    <string name="replay_sign_in_prompt">Войдите, чтобы увидеть статистику прослушивания</string>
+    <string name="top_on_spotify">Топ в Spotify</string>
 </resources>

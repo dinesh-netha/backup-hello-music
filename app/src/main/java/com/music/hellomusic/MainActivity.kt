@@ -2583,8 +2583,24 @@ private fun HelloMusicApp(
     // The story has its own soundtrack: whatever was playing stops for it, and
     // stays stopped after, rather than coming back in under the last card.
     LaunchedEffect(yearStoryOpen) { if (yearStoryOpen) controller?.pause() }
-    val replayCards = remember(replay.summary) {
-        replay.summary?.takeUnless { it.isEmpty }?.cards(context).orEmpty()
+    val importedHistoryState by com.music.hellomusic.data.stats.ImportedHistoryStore.state.collectAsStateWithLifecycle()
+    val spotifyToken by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
+    val replayCards = remember(replay.summary, spotifyToken, importedHistoryState.revision) {
+        replay.summary?.cards(context).orEmpty()
+    }
+    LaunchedEffect(signedIn, activeAccountId, spotifyToken) {
+        if (!signedIn && spotifyToken.isBlank()) return@LaunchedEffect
+        while (true) {
+            if (signedIn) {
+                com.music.hellomusic.data.stats.ImportedHistoryStore.refreshYtmHistory(
+                    activeAccountId ?: "ytm",
+                )
+            }
+            if (spotifyToken.isNotBlank()) {
+                com.music.hellomusic.data.stats.ImportedHistoryStore.refreshSpotifyHistory()
+            }
+            kotlinx.coroutines.delay(15L * 60_000L)
+        }
     }
 
     // ---- The track in the player ----
@@ -3238,8 +3254,6 @@ private fun HelloMusicApp(
                                 contentPadding = listPadding,
                                 onEditSource = { editingSource = it },
                                 onChooseSourceQuality = { choosingSourceQuality = it },
-                                onEditWebDav = { showWebDavEditor = true },
-                                onEditSmb = { showSmbEditor = true },
                                 onConfirmJioSaavn = { confirmJioSaavn = true },
                             )
                         } else if (pageRoute == AppRoute.Downloads) {
@@ -3386,13 +3400,7 @@ private fun HelloMusicApp(
                                     } else {
                                         null
                                     },
-                                    onUpload = if (isDownloads &&
-                                        com.music.hellomusic.data.webdav.WebDavConfig.isConfigured(webdavUrl)
-                                    ) {
-                                        { selected -> uploadToWebDav(selected) }
-                                    } else {
-                                        null
-                                    },
+                                    onUpload = null,
                                     onDownload = if (isCache) downloadFromCache else null,
                                     onRemoveFromCache = if (isCache) removeFromCache else null,
                                     tabs = if (isDevice) LocalFolderTab.DEVICE else LocalFolderTab.BASIC,
@@ -3909,8 +3917,13 @@ private fun HelloMusicApp(
                                     LibraryReplayEntry(
                                         cards = replayCards,
                                         loading = replay.loading,
+                                        importing = importedHistoryState.importing,
+                                        signedIn = signedIn,
+                                        spotifyConnected = spotifyToken.isNotBlank(),
                                         holder = account?.name.orEmpty(),
+                                        holderAvatarUrl = account?.thumbnailUrl,
                                         memberSince = replay.memberSince,
+                                        onSignIn = { webSession = WebSessionMode.SIGN_IN },
                                         onOpenReplay = { page ->
                                             replayLandingPage = page
                                             navigator.push(AppRoute.Replay)
@@ -4721,17 +4734,7 @@ private fun HelloMusicApp(
                 // The other direction: a device file going up to the
                 // server. Closed first, unlike a download — progress and
                 // the summary notice live outside the sheet.
-                onUploadToWebDav =
-                    if (com.music.hellomusic.data.webdav.WebDavConfig.isConfigured(webdavUrl) &&
-                        com.music.hellomusic.data.webdav.WebDavUploads.isUploadable(song)
-                    ) {
-                        {
-                            songActions = null
-                            uploadToWebDav(listOf(song))
-                        }
-                    } else {
-                        null
-                    },
+                onUploadToWebDav = null,
                 // The sheet stays up for a rating: it shows the new state
                 // in place, and people often thumb a song and then queue it.
                 onToggleLike = { toggleLikeOf(song) },

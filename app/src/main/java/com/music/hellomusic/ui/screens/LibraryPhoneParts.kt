@@ -1,6 +1,7 @@
 package com.music.hellomusic.ui.screens
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Cloud
@@ -24,9 +25,11 @@ import com.music.hellomusic.download.Downloads
 import com.music.hellomusic.download.SavedCollection
 import com.music.hellomusic.ui.components.PAGE_GUTTER
 import com.music.hellomusic.ui.components.ReplayCardRowSkeleton
+import com.music.hellomusic.ui.replay.EmptyReplayCard
 import com.music.hellomusic.ui.replay.ReplayCardRow
 import com.music.hellomusic.ui.replay.ReplayHeroCard
 import com.music.hellomusic.ui.replay.ReplayStoryPage
+import com.music.hellomusic.ui.replay.SignedOutReplayCard
 
 // The phone's halves of the shared Library page: its list of folders, what
 // sits on its "On device" shelf, and the way in to Replay at its head.
@@ -38,9 +41,6 @@ import com.music.hellomusic.ui.replay.ReplayStoryPage
  */
 @Composable
 fun libraryLinks(): List<LibraryLink> {
-    val webdavConfigured by AppSettings.webdavUrl.collectAsStateWithLifecycle()
-    val smbHost by AppSettings.smbHost.collectAsStateWithLifecycle()
-    val smbShare by AppSettings.smbShare.collectAsStateWithLifecycle()
     val showCacheFolder by AppSettings.showCacheFolder.collectAsStateWithLifecycle()
     val spotifyConnected by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
     fun link(title: String, subtitle: String, browseId: String, icon: ImageVector = deviceFolderIcon(browseId) ?: Icons.Rounded.Cloud) = LibraryLink(
@@ -71,17 +71,6 @@ fun libraryLinks(): List<LibraryLink> {
             stringResource(R.string.cached_songs_subtitle),
             CACHE_FOLDER_BROWSE_ID,
         ).takeIf { showCacheFolder },
-        // Only once set up in Sources; unconfigured, they'd just be dead ends.
-        link(
-            stringResource(R.string.webdav),
-            stringResource(R.string.webdav_subtitle),
-            com.music.hellomusic.data.webdav.WebDavConfig.BROWSE_ID,
-        ).takeIf { webdavConfigured.isNotBlank() },
-        link(
-            stringResource(R.string.smb),
-            stringResource(R.string.smb_subtitle),
-            com.music.hellomusic.data.smb.SmbConfig.BROWSE_ID,
-        ).takeIf { smbHost.isNotBlank() && smbShare.isNotBlank() },
         // Only while signed in to Spotify in Settings → Accounts; it opens that
         // account's playlists rather than a browse page.
         link(
@@ -127,8 +116,6 @@ fun deviceFolderIcon(browseId: String): ImageVector? = when (browseId) {
     "local:downloads" -> Icons.Rounded.Download
     "local:all" -> Icons.Rounded.Folder
     CACHE_FOLDER_BROWSE_ID -> Icons.Rounded.Storage
-    com.music.hellomusic.data.webdav.WebDavConfig.BROWSE_ID -> Icons.Rounded.Cloud
-    com.music.hellomusic.data.smb.SmbConfig.BROWSE_ID -> Icons.Rounded.Lan
     else -> null
 }
 
@@ -147,16 +134,38 @@ const val CACHE_FOLDER_BROWSE_ID = "local:cache"
 fun LibraryReplayEntry(
     cards: List<ReplayHeroCard>,
     loading: Boolean,
+    importing: Boolean,
+    signedIn: Boolean,
+    spotifyConnected: Boolean,
     holder: String,
+    holderAvatarUrl: String?,
     memberSince: String?,
+    onSignIn: () -> Unit,
     onOpenReplay: (ReplayStoryPage) -> Unit,
 ) {
-    if (loading) {
+    if (!signedIn && !spotifyConnected) {
+        SignedOutReplayCard(
+            prompt = stringResource(R.string.replay_sign_in_prompt),
+            signInLabel = stringResource(R.string.sign_in),
+            onSignIn = onSignIn,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PAGE_GUTTER, vertical = 6.dp),
+        )
+    } else if ((loading || importing) && cards.isEmpty()) {
         ReplayCardRowSkeleton()
-    } else if (cards.isNotEmpty()) {
+    } else if (cards.isEmpty()) {
+        EmptyReplayCard(
+            message = stringResource(R.string.replay_not_enough_listening),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = PAGE_GUTTER, vertical = 6.dp),
+        )
+    } else {
         ReplayCardRow(
             cards = cards,
             holder = holder,
+            holderAvatarUrl = holderAvatarUrl,
             memberSince = memberSince,
             onCardClick = onOpenReplay,
             modifier = Modifier.padding(vertical = 6.dp),

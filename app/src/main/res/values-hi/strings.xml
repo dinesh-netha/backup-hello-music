@@ -1689,4 +1689,12 @@
     <string name="allow">अनुमति दें</string>
     <string name="startup_permissions_message">Hello Music को प्लेबैक नियंत्रण, स्थानीय गानों और हेडसेट के लिए सूचनाएं, संगीत और ऑडियो तथा ब्लूटूथ अनुमतियों की आवश्यकता है।</string>
     <string name="startup_permissions_title">अनुमतियां दें</string>
+    <string name="auto_music_library">संगीत लाइब्रेरी</string>
+    <string name="auto_languages">भाषाएँ</string>
+    <string name="auto_repeat_all">सभी दोहराएँ</string>
+    <string name="auto_repeat_one">एक दोहराएँ</string>
+    <string name="auto_repeat_off">दोहराना बंद करें</string>
+    <string name="replay_not_enough_listening">अभी पर्याप्त सुना नहीं गया है</string>
+    <string name="replay_sign_in_prompt">अपने सुनने के आँकड़े देखने के लिए साइन इन करें</string>
+    <string name="top_on_spotify">Spotify पर टॉप</string>
 </resources>

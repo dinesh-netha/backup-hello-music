@@ -1699,4 +1699,12 @@
     <string name="allow">אפשר</string>
     <string name="startup_permissions_message">Hello Music זקוקה להרשאות התראות, מוזיקה ואודיו ו-Bluetooth עבור פקדי ניגון, שירים מקומיים ואוזניות.</string>
     <string name="startup_permissions_title">אפשר הרשאות</string>
+    <string name="auto_music_library">ספריית מוזיקה</string>
+    <string name="auto_languages">שפות</string>
+    <string name="auto_repeat_all">חזור על הכול</string>
+    <string name="auto_repeat_one">חזור על שיר אחד</string>
+    <string name="auto_repeat_off">כבה חזרה</string>
+    <string name="replay_not_enough_listening">אין עדיין מספיק האזנות</string>
+    <string name="replay_sign_in_prompt">התחבר כדי לראות את נתוני ההאזנה שלך</string>
+    <string name="top_on_spotify">מוביל ב-Spotify</string>
 </resources>

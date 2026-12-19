@@ -1600,4 +1600,12 @@
     <string name="allow">Cho phép</string>
     <string name="startup_permissions_message">Hello Music cần quyền Thông báo, Nhạc &amp; Âm thanh và Bluetooth cho điều khiển phát, nhạc nội bộ và tai nghe.</string>
     <string name="startup_permissions_title">Cấp quyền</string>
+    <string name="auto_music_library">Thư viện nhạc</string>
+    <string name="auto_languages">Ngôn ngữ</string>
+    <string name="auto_repeat_all">Lặp lại tất cả</string>
+    <string name="auto_repeat_one">Lặp lại một bài</string>
+    <string name="auto_repeat_off">Tắt lặp lại</string>
+    <string name="replay_not_enough_listening">Chưa có đủ lượt nghe</string>
+    <string name="replay_sign_in_prompt">Đăng nhập để xem thống kê nghe nhạc của bạn</string>
+    <string name="top_on_spotify">Nổi bật trên Spotify</string>
 </resources>

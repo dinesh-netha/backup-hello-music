@@ -1666,4 +1666,12 @@
     <string name="allow">อนุญาต</string>
     <string name="startup_permissions_message">Hello Music ต้องการสิทธิ์การแจ้งเตือน เพลงและเสียง และบลูทูธ สำหรับควบคุมการเล่น เพลงในเครื่อง และหูฟัง</string>
     <string name="startup_permissions_title">อนุญาตสิทธิ์</string>
+    <string name="auto_music_library">คลังเพลง</string>
+    <string name="auto_languages">ภาษา</string>
+    <string name="auto_repeat_all">เล่นซ้ำทั้งหมด</string>
+    <string name="auto_repeat_one">เล่นซ้ำเพลงเดียว</string>
+    <string name="auto_repeat_off">ปิดการเล่นซ้ำ</string>
+    <string name="replay_not_enough_listening">ยังมีการฟังไม่เพียงพอ</string>
+    <string name="replay_sign_in_prompt">ลงชื่อเข้าใช้เพื่อดูสถิติการฟังของคุณ</string>
+    <string name="top_on_spotify">ยอดนิยมบน Spotify</string>
 </resources>

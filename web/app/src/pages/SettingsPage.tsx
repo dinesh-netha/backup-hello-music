@@ -1,4 +1,4 @@
-import { ArrowUpRight, ChevronRight, Users } from 'lucide-react';
+import { ChevronRight, Users } from 'lucide-react';
 import { lazy, Suspense, useState, type ComponentType, type ReactNode } from 'react';
 import { MdOutlineExtension } from 'react-icons/md';
 import { SiApplemusic, SiDiscord, SiSpotify, SiYoutubemusic } from 'react-icons/si';
@@ -11,6 +11,7 @@ import { useParty } from '@/party/useParty';
 import { useHistorySettings } from '@/playback/historyReporting';
 import { Select } from '@/components/Select';
 import { AUTOMIX_BARS } from '@/playback/automix/choices';
+import { spatialModeLabel, type SpatialAudioSetting } from '@/playback/spatialAudio';
 import { CROSSFADE_CHOICES, usePlayer } from '@/state/player';
 import { useTheme, type ThemeMode } from '@/state/theme';
 import { AppleMusicIntegration, AppleMusicToggles, CanvasToggle, DiscordIntegration, LyricSourcesAccess, SpotifyIntegration, Toggle } from './IntegrationSettings';
@@ -64,9 +65,13 @@ export default function SettingsPage() {
   const automix = usePlayer((s) => s.automix);
   const automixBars = usePlayer((s) => s.automixBars);
   const showNerdStats = usePlayer((s) => s.showNerdStats);
+  const spatialAudio = usePlayer((s) => s.spatialAudio);
+  const spatialResolved = usePlayer((s) => s.spatialResolved);
+  const spatialMaxChannels = usePlayer((s) => s.spatialMaxChannels);
   const shareHistory = useHistorySettings((s) => s.share);
   const setShareHistory = useHistorySettings((s) => s.setShare);
-  const { setAutoplay, setCrossfade, setAutomix, setAutomixBars, setShowNerdStats } = usePlayer.getState();
+  const { setAutoplay, setCrossfade, setAutomix, setAutomixBars, setShowNerdStats, setSpatialAudio } =
+    usePlayer.getState();
   const themeMode = useTheme((s) => s.mode);
   const setThemeMode = useTheme((s) => s.setMode);
   const [lyrics, setLyrics] = useState(false);
@@ -199,6 +204,35 @@ export default function SettingsPage() {
             checked={showNerdStats}
             onChange={setShowNerdStats}
           />
+          <label className={settingsUi.controlRow}>
+            <div>
+              <span>Spatial Audio</span>
+              <p className={settingsUi.rowDetail}>
+                Active: {spatialModeLabel(spatialResolved)} · {spatialMaxChannels}ch detected
+              </p>
+            </div>
+            <Select<SpatialAudioSetting>
+              label="Spatial Audio"
+              value={spatialAudio}
+              options={[
+                { value: 'off', label: 'Off' },
+                { value: 'auto', label: `Auto (${spatialMaxChannels >= 8 ? '7.1 Surround' : 'Headphones'})` },
+                {
+                  value: 'surround71',
+                  label: spatialMaxChannels >= 8 ? '7.1 Surround' : '7.1 Surround (requires 8ch)',
+                },
+                { value: 'headphones', label: 'Spatial (Headphones)' },
+              ]}
+              onChange={setSpatialAudio}
+            />
+          </label>
+          <PrefetchLink to="/spatial-test" className={`${settingsUi.integrationPlain} ${settingsUi.linkRow}`}>
+            <span className={settingsUi.integrationName}>Speaker Setup Test (7.1)</span>
+            <span className={settingsUi.value}>
+              Test 8 channels
+              <ChevronRight size={16} />
+            </span>
+          </PrefetchLink>
         </section>
         {automix && (
           <p className={settingsUi.footer}>
@@ -233,78 +267,6 @@ export default function SettingsPage() {
             am-lyrics
           </a>{' '}
           by binimum.
-        </p>
-
-        <h2 className={settingsUi.sectionHeader}>About &amp; License</h2>
-        <section className={settingsUi.group}>
-          <a
-            href="https://github.com/dinesh-netha/hello-music"
-            target="_blank"
-            rel="noopener noreferrer"
-            className={`${settingsUi.integrationPlain} ${settingsUi.linkRow}`}
-          >
-            <span className={settingsUi.integrationName}>Source Code</span>
-            <span className={settingsUi.value}>
-              GitHub
-              <ArrowUpRight size={15} />
-            </span>
-          </a>
-          <a
-            href="https://github.com/kushagrasinghx/BitChord"
-            target="_blank"
-            rel="noopener noreferrer"
-            className={`${settingsUi.integrationPlain} ${settingsUi.linkRow}`}
-          >
-            <span className={settingsUi.integrationName}>Upstream Project</span>
-            <span className={settingsUi.value}>
-              kushagrasinghx/BitChord
-              <ArrowUpRight size={15} />
-            </span>
-          </a>
-          <a
-            href="https://www.gnu.org/licenses/gpl-3.0.html"
-            target="_blank"
-            rel="noopener noreferrer"
-            className={`${settingsUi.integrationPlain} ${settingsUi.linkRow}`}
-          >
-            <span className={settingsUi.integrationName}>License</span>
-            <span className={settingsUi.value}>
-              GNU GPL v3.0
-              <ArrowUpRight size={15} />
-            </span>
-          </a>
-        </section>
-        <p className={settingsUi.footer}>
-          Hello Music is free software (modified 2026), forked from and built upon{' '}
-          <a
-            href="https://github.com/kushagrasinghx/BitChord"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="font-medium text-secondary underline decoration-current/40 underline-offset-2 hover:text-primary"
-          >
-            kushagrasinghx/BitChord
-          </a>{' '}
-          (Copyright &copy; Kushagra Singh &amp; BitChord Contributors; modifications &copy; 2026 Hello Music
-          Contributors). Distributed under the{' '}
-          <a
-            href="https://www.gnu.org/licenses/gpl-3.0.html"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="underline decoration-current/40 underline-offset-2 hover:text-primary"
-          >
-            GNU General Public License v3.0
-          </a>{' '}
-          (with GNU AGPL v3.0 applying to AutoMix components) with <strong>NO WARRANTY</strong>. Includes synced lyrics
-          renderer by{' '}
-          <a
-            href="https://github.com/binimum/am-lyrics"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="underline decoration-current/40 underline-offset-2 hover:text-primary"
-          >
-            binimum/am-lyrics
-          </a>
-          .
         </p>
       </div>
       {lyrics && (

@@ -651,3 +651,66 @@ private const val GROW_BLOOM_LONG = 1.1f
 /** A word held this long lifts as far as it is going to. */
 private const val GROW_LIFT_PACE_MS = 2_000f
 private const val GROW_LIFT_FLOOR = 0.3f
+
+private val WORD_TOKEN_REGEX = Regex("\\S+")
+
+/**
+ * Ensures every timed [LyricLine] (including line-synced providers like LRCLIB,
+ * KuGou, YouTube Music, and embedded LRC) carries word-by-word [LyricWord]
+ * timings so every synced song renders with the Apple Music (`binimum/am-lyrics`)
+ * sweeping highlight, word lift, and glow animation.
+ *
+ * Lines that already carry native word/syllable timings keep their exact timings.
+ * Untimed plain-text lyrics are returned unchanged.
+ */
+fun List<LyricLine>.withSynthesizedWordTimings(): List<LyricLine> {
+    if (none { it.timeMs > 0L }) return this
+    return mapIndexed { index, line ->
+        val nextTimeMs = getOrNull(index + 1)?.timeMs
+        line.withSynthesizedWords(nextTimeMs)
+    }
+}
+
+private fun LyricLine.withSynthesizedWords(nextLineTimeMs: Long?): LyricLine {
+    val bgNext = nextLineTimeMs
+    val updatedBg = background?.let { bg ->
+        if (bg.isGap || bg.isWordSynced || bg.timeMs <= 0L) bg
+        else bg.synthesizeOwnWords(bgNext)
+    }
+    val updatedSelf = if (isGap || isWordSynced || timeMs <= 0L) {
+        if (updatedBg === background) this else copy(background = updatedBg)
+    } else {
+        synthesizeOwnWords(nextLineTimeMs).let {
+            if (updatedBg === background) it else it.copy(background = updatedBg)
+        }
+    }
+    return updatedSelf
+}
+
+private fun LyricLine.synthesizeOwnWords(nextLineTimeMs: Long?): LyricLine {
+    val tokens = WORD_TOKEN_REGEX.findAll(text).map { it.value }.toList()
+    if (tokens.isEmpty()) return this
+
+    val rawEnd = when {
+        sungUntilMs != null && sungUntilMs > timeMs -> sungUntilMs
+        nextLineTimeMs != null && nextLineTimeMs > timeMs -> nextLineTimeMs
+        else -> timeMs + 3_500L
+    }
+    // Cap synthetic singing span so long instrumental gaps don't stretch a short line.
+    val maxSingingMs = maxOf(2_200L, tokens.size * 650L)
+    val endMs = minOf(rawEnd, timeMs + maxSingingMs).coerceAtLeast(timeMs + 400L)
+    val totalMs = (endMs - timeMs).toDouble()
+
+    val weights = tokens.map { it.length + 1.5 }
+    val weightSum = weights.sum().coerceAtLeast(1.0)
+    var cursor = timeMs.toDouble()
+    val synthesized = ArrayList<LyricWord>(tokens.size)
+    tokens.forEachIndexed { idx, token ->
+        val wStart = cursor.toLong()
+        val nextCursor = cursor + (weights[idx] / weightSum) * totalMs
+        val wEnd = if (idx == tokens.lastIndex) endMs else nextCursor.toLong().coerceAtLeast(wStart + 40L)
+        synthesized.add(LyricWord(startMs = wStart, endMs = wEnd, text = token))
+        cursor = nextCursor
+    }
+    return copy(words = synthesized)
+}

@@ -1536,4 +1536,12 @@
     <string name="allow">허용</string>
     <string name="startup_permissions_message">재생 제어, 로컬 음악 및 헤드셋을 위해 알림, 음악 및 오디오, 블루투스 권한이 필요합니다.</string>
     <string name="startup_permissions_title">권한 허용</string>
+    <string name="auto_music_library">음악 보관함</string>
+    <string name="auto_languages">언어</string>
+    <string name="auto_repeat_all">전체 반복</string>
+    <string name="auto_repeat_one">한 곡 반복</string>
+    <string name="auto_repeat_off">반복 끄기</string>
+    <string name="replay_not_enough_listening">아직 감상 기록이 충분하지 않습니다</string>
+    <string name="replay_sign_in_prompt">감상 통계를 보려면 로그인하세요</string>
+    <string name="top_on_spotify">Spotify 인기</string>
 </resources>

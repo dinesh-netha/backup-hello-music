@@ -136,6 +136,7 @@ import com.music.hellomusic.data.lyrics.LyricAlignment
 import com.music.hellomusic.data.lyrics.LyricLine
 import com.music.hellomusic.data.lyrics.LyricsSource
 import com.music.hellomusic.data.lyrics.translationLanguageName
+import com.music.hellomusic.data.lyrics.withSynthesizedWordTimings
 import com.music.hellomusic.ui.haptics.Haptic
 import com.music.hellomusic.ui.haptics.Haptics
 import com.music.hellomusic.ui.haptics.rememberHaptics
@@ -606,7 +607,8 @@ internal fun CurrentLyricStrip(
     // Compute the active lyric text so we can determine RTL direction at the
     // strip level.  This lets us override the parent Column's forced
     // CenterHorizontally alignment and flush RTL lines to the right edge.
-    val isSynced = remember(lines) { lines.any { it.timeMs > 0L } }
+    val animatedLines = remember(lines) { lines.withSynthesizedWordTimings() }
+    val isSynced = remember(animatedLines) { animatedLines.any { it.timeMs > 0L } }
     var stripRtl by remember { mutableStateOf(false) }
     var activeText by remember { mutableStateOf("") }
     if (isSynced) {
@@ -640,9 +642,9 @@ internal fun CurrentLyricStrip(
                 // back up into it.
                 .offset(y = 6.dp),
         ) {
-            if (lines.isNotEmpty()) {
+            if (animatedLines.isNotEmpty()) {
                 CurrentLyricLine(
-                    lines = lines,
+                    lines = animatedLines,
                     trackKey = trackKey,
                     playhead = playhead,
                     isPlaying = isPlaying,
@@ -1826,11 +1828,19 @@ internal fun LyricsPanel(
     centerFocus: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    val lines = remember(lines) { lines.withSynthesizedWordTimings() }
+    val subLines = remember(subLines, lines) {
+        subLines?.mapIndexed { index, sub ->
+            if (sub.timingSource != null || sub.isWordSynced) sub
+            else lines.getOrNull(index)?.takeIf { it.isWordSynced }?.let { sub.copy(timingSource = it) } ?: sub
+        }
+    }
     val panelPlaying = isPlaying && active
     val clock = rememberLyricClock(trackKey, playhead, isPlaying, active)
     val subReveal = rememberSubLyricsReveal(subLines, trackKey)
 
-    val isSynced = remember(lines) { lines.any { it.timeMs > 0L } }
+    val animatedLines = remember(lines) { lines.withSynthesizedWordTimings() }
+    val isSynced = remember(animatedLines) { animatedLines.any { it.timeMs > 0L } }
     // Only a song that actually names a second voice is laid out as one. A
     // single-voice song has every line on the left already, so splitting the
     // panel into lanes for it would just be a narrower panel.
@@ -2827,7 +2837,8 @@ private fun CurrentLyricLine(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val isSynced = remember(lines) { lines.any { it.timeMs > 0L } }
+    val animatedLines = remember(lines) { lines.withSynthesizedWordTimings() }
+    val isSynced = remember(animatedLines) { animatedLines.any { it.timeMs > 0L } }
     // One line box whatever the script: left to the font, a Devanagari or
     // Gurmukhi line is taller than a Latin one and the credits and artwork
     // above this strip shift up and down as lines change language.

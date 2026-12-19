@@ -1,4 +1,4 @@
-import { ArrowUpRight, CarFront, ListMusic, Settings } from 'lucide-react';
+import { ArrowUpRight, BookOpen, CarFront, ListMusic, Settings } from 'lucide-react';
 import { MdOutlineExtension } from 'react-icons/md';
 import { PrefetchLink, PrefetchNavLink } from '@/components/PrefetchLink';
 import { APP_NAME, Wordmark } from '@/components/icons/Wordmark';
@@ -20,6 +20,7 @@ import { LIBRARY_SECTIONS, type LibrarySection } from '@/data/music/library';
 import { useLibraryPlaylists, useSignedIn } from '@/data/music/queries';
 import { useSpotifyPlaylists } from '@/data/spotify/queries';
 import { ConnectionStatusPill } from '@/desktop/ConnectionStatusPill';
+import { useDesktopConnection } from '@/desktop/useDesktopConnection';
 import { useExtension } from '@/extension/useExtension';
 import { useExtensionUpdate } from '@/extension/useExtensionUpdate';
 import { useSpotifySignedIn } from '@/extension/useSpotifyAuth';
@@ -142,6 +143,8 @@ export function Sidebar() {
   const setDrawerOpen = useUi((s) => s.setDrawerOpen);
   const update = useExtensionUpdate();
   const extension = useExtension();
+  const extensionConnected = useDesktopConnection((s) => s.extensionConnected);
+  const setSetupOpen = useDesktopConnection((s) => s.setSetupOpen);
   const needsBrowserExtension =
     extension.state === 'missing' ||
     (extension.state === 'present' && extension.extension.bridge.transport === 'local');
@@ -170,6 +173,19 @@ export function Sidebar() {
         </div>
         <div className="flex flex-col gap-2 pt-3 pr-3 pb-5 pl-5">
           <ConnectionStatusPill onNavigate={close} />
+          {needsBrowserExtension && !extensionConnected && (
+            <button
+              type="button"
+              onClick={() => {
+                close();
+                setSetupOpen(true);
+              }}
+              className="flex h-9 w-full items-center gap-2 rounded-nav bg-key/15 px-2.5 type-body-reduced font-medium text-primary transition-colors hover:bg-key/25"
+            >
+              <BookOpen size={17} className="shrink-0 text-key" />
+              <span className={navLabel}>Extension Guide</span>
+            </button>
+          )}
           <PrefetchNavLink to="/extension" className={item} onClick={close}>
             {/* Chrome's own toolbar glyph for extensions (Material "extension"). */}
             <span className={icon}>

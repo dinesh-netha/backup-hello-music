@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import com.music.hellomusic.data.stats.ArtistFacts
+import com.music.hellomusic.data.stats.ImportedHistoryStore
 import com.music.hellomusic.data.stats.ListeningStats
 import com.music.hellomusic.data.stats.ReplayPeriod
 import com.music.hellomusic.data.stats.ReplaySummary
@@ -16,10 +17,15 @@ import com.music.hellomusic.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.withContext
+import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
+import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -75,11 +81,18 @@ fun rememberReplayState(active: Boolean, pageOpen: Boolean): Pair<ReplayState, (
 
     LaunchedEffect(active) {
         if (!active) return@LaunchedEffect
-        // A directory listing, so off the composition's thread.
-        memberSince = withContext(Dispatchers.IO) {
-            ListeningStats.allMonths().firstOrNull()?.let {
-                "%02d/%02d".format(Locale.ROOT, it.monthValue, it.year % 100)
+        suspend fun computeMemberSince(): String? = withContext(Dispatchers.IO) {
+            val firstMonth = ListeningStats.allMonths().firstOrNull()
+            val firstImportedMonth = ImportedHistoryStore.firstSeenMs()?.let { ms ->
+                val z = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())
+                YearMonth.of(z.year, z.monthValue)
             }
+            val earliest = listOfNotNull(firstMonth, firstImportedMonth).minOrNull()
+            earliest?.let { "%02d/%02d".format(Locale.ROOT, it.monthValue, it.year % 100) }
+        }
+        memberSince = computeMemberSince()
+        ImportedHistoryStore.state.map { it.revision }.distinctUntilChanged().drop(1).collectLatest {
+            memberSince = computeMemberSince()
         }
     }
     LaunchedEffect(period, active) {
@@ -91,17 +104,13 @@ fun rememberReplayState(active: Boolean, pageOpen: Boolean): Pair<ReplayState, (
         summary = ListeningStats.summary(period)
         loading = false
 
-        // Artist pictures and pages arrive after the page has been built — see
-        // [ArtistFacts.revision] — so the charts are rebuilt when they do.
-        //
-        // Collected inside the effect rather than as composed state on purpose:
-        // this function is called from the app's root, so a revision held as
-        // state would recompose the whole tree every time a lookup landed, even
-        // with the Replay closed. `collectLatest` gives the debounce for free —
-        // a burst of lookups cancels each pending delay and only the last one
-        // gets as far as a rebuild.
-        // So do other devices' months, when a sync brings newer ones down.
-        merge(ArtistFacts.revision.drop(1), ListeningStats.peerRevision.drop(1)).collectLatest {
+        // Artist pictures, imported history, and other devices' months arrive
+        // asynchronously — rebuild the summary when any of them settles.
+        merge(
+            ArtistFacts.revision.drop(1),
+            ListeningStats.peerRevision.drop(1),
+            ImportedHistoryStore.state.map { it.revision }.distinctUntilChanged().drop(1),
+        ).collectLatest {
             delay(SETTLE_MILLIS)
             summary = ListeningStats.summary(period)
         }
@@ -419,22 +428,24 @@ data class ReplayHeroCard(
  * than three cards.
  */
 fun ReplaySummary.cards(context: Context): List<ReplayHeroCard> = buildList {
-    add(
-        ReplayHeroCard(
-            label = context.getString(R.string.minutes_listened),
-            value = formatMinutes(totalMs),
-            detail = "${context.replayCount(totalPlays, R.plurals.replay_play_count)} · " +
-                localizedLabel(context),
-            artworkUrl = songs.firstOrNull()?.song?.thumbnailUrl,
-            page = ReplayStoryPage.MINUTES,
-        ),
-    )
+    val rangeLabel = localizedLabel(context)
+    if (totalPlays > 0 || totalMs > 0L) {
+        add(
+            ReplayHeroCard(
+                label = context.getString(R.string.minutes_listened),
+                value = formatMinutes(totalMs),
+                detail = "${context.replayCount(totalPlays, R.plurals.replay_play_count)} · $rangeLabel",
+                artworkUrl = songs.firstOrNull()?.song?.thumbnailUrl,
+                page = ReplayStoryPage.MINUTES,
+            ),
+        )
+    }
     songs.firstOrNull()?.let {
         add(
             ReplayHeroCard(
                 label = context.getString(R.string.top_song),
                 value = it.song.title,
-                detail = "${it.song.artist} · ${context.replayCount(it.plays, R.plurals.replay_play_count)}",
+                detail = "${it.song.artist} · ${context.replayCount(it.plays, R.plurals.replay_play_count)} · $rangeLabel",
                 artworkUrl = it.song.thumbnailUrl,
                 page = ReplayStoryPage.SONGS,
             ),
@@ -446,7 +457,7 @@ fun ReplaySummary.cards(context: Context): List<ReplayHeroCard> = buildList {
                 label = context.getString(R.string.top_artist),
                 value = it.title,
                 detail = "${formatListening(context, it.ms)} · " +
-                    context.replayCount(it.plays, R.plurals.replay_play_count),
+                    "${context.replayCount(it.plays, R.plurals.replay_play_count)} · $rangeLabel",
                 artworkUrl = it.artworkUrl,
                 page = ReplayStoryPage.ARTISTS,
             ),
@@ -457,9 +468,32 @@ fun ReplaySummary.cards(context: Context): List<ReplayHeroCard> = buildList {
             ReplayHeroCard(
                 label = context.getString(R.string.top_album),
                 value = it.title,
-                detail = listOfNotNull(it.subtitle, formatListening(context, it.ms)).joinToString(" · "),
+                detail = listOfNotNull(it.subtitle, formatListening(context, it.ms), rangeLabel).joinToString(" · "),
                 artworkUrl = it.artworkUrl,
                 page = ReplayStoryPage.ALBUMS,
+            ),
+        )
+    }
+    val spotify = ImportedHistoryStore.state.value
+    spotify.spotifyTopTrack?.let { top ->
+        add(
+            ReplayHeroCard(
+                label = context.getString(R.string.top_on_spotify),
+                value = top.title,
+                detail = listOfNotNull(top.subtitle, top.timeRangeLabel).joinToString(" · "),
+                artworkUrl = top.artworkUrl,
+                page = ReplayStoryPage.SONGS,
+            ),
+        )
+    }
+    spotify.spotifyTopArtist?.let { top ->
+        add(
+            ReplayHeroCard(
+                label = context.getString(R.string.top_on_spotify),
+                value = top.title,
+                detail = top.timeRangeLabel,
+                artworkUrl = top.artworkUrl,
+                page = ReplayStoryPage.ARTISTS,
             ),
         )
     }

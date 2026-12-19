@@ -1660,4 +1660,12 @@
     <string name="allow">允许</string>
     <string name="startup_permissions_message">Hello Music 需要通知、音乐与音频以及蓝牙权限，以用于播放控制、本地音乐和耳机连接。</string>
     <string name="startup_permissions_title">授予权限</string>
+    <string name="auto_music_library">音乐资料库</string>
+    <string name="auto_languages">语言</string>
+    <string name="auto_repeat_all">列表循环</string>
+    <string name="auto_repeat_one">单曲循环</string>
+    <string name="auto_repeat_off">关闭循环</string>
+    <string name="replay_not_enough_listening">收听记录还不够多</string>
+    <string name="replay_sign_in_prompt">登录以查看你的收听统计</string>
+    <string name="top_on_spotify">Spotify 热门</string>
 </resources>

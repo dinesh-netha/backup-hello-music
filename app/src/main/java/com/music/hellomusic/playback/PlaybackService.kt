@@ -120,6 +120,7 @@ import com.music.hellomusic.data.model.BrowseItem
 import com.music.hellomusic.data.model.ShelfItem
 import com.music.hellomusic.data.model.artworkAt
 import com.music.hellomusic.data.model.QueueTier
+import com.music.hellomusic.data.sources.DeviceCodecs
 import com.music.hellomusic.data.sources.SourceRegistry
 import com.music.hellomusic.download.Downloads
 import java.util.concurrent.ConcurrentHashMap
@@ -8175,6 +8176,9 @@ class PlaybackService : MediaLibraryService() {
             AppSettings.spatialAudio.collect { applySpatialAudioEnabled() }
         }
         scope.launch {
+            AppSettings.dolbyAtmos.collect { applySpatialAudioEnabled() }
+        }
+        scope.launch {
             AppSettings.loudnessNormalization.collect {
                 setupLoudness(player?.currentMediaItem?.mediaId)
             }
@@ -8238,14 +8242,16 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /**
-     * The effective spatial-audio state: the user's toggle, unless the
-     * active player's decoder is currently on a Dolby Atmos (E-AC-3 JOC)
-     * stream, in which case it's forced off. [activeTrackIsDolbyAtmos] only
-     * ever describes the active player — see [formatListener] — so both
-     * processors are kept in lockstep rather than tracking a role swap.
+     * The effective spatial-audio state: active when the user turned on
+     * Spatial Audio OR turned on Dolby Atmos on a device without a native
+     * E-AC-3 decoder (providing rich 3D Float32 spatial widening and binaural
+     * crossfeed on unsupported phones), unless the active player is already
+     * decoding a native Dolby Atmos (E-AC-3 JOC) stream.
      */
     private fun applySpatialAudioEnabled() {
-        val enabled = AppSettings.spatialAudio.value && !activeTrackIsDolbyAtmos
+        val spatialRequested = AppSettings.spatialAudio.value ||
+            (AppSettings.dolbyAtmos.value && !DeviceCodecs.playsDolbyAtmos)
+        val enabled = spatialRequested && !activeTrackIsDolbyAtmos
         spatialAudioProcessorA.enabled = enabled
         spatialAudioProcessorB.enabled = enabled
     }

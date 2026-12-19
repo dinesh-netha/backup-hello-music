@@ -1660,4 +1660,12 @@
     <string name="allow">Izinkan</string>
     <string name="startup_permissions_message">Hello Music memerlukan izin Notifikasi, Musik &amp; Audio, dan Bluetooth untuk kontrol pemutaran, lagu lokal, dan headset.</string>
     <string name="startup_permissions_title">Izinkan izin</string>
+    <string name="auto_music_library">Pustaka Musik</string>
+    <string name="auto_languages">Bahasa</string>
+    <string name="auto_repeat_all">Ulangi semua</string>
+    <string name="auto_repeat_one">Ulangi satu</string>
+    <string name="auto_repeat_off">Matikan pengulangan</string>
+    <string name="replay_not_enough_listening">Belum cukup pemutaran</string>
+    <string name="replay_sign_in_prompt">Masuk untuk melihat statistik mendengarkan Anda</string>
+    <string name="top_on_spotify">Teratas di Spotify</string>
 </resources>

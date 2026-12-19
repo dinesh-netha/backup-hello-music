@@ -34,6 +34,16 @@ import {
 } from '@/state/video';
 import type { LoadedTrack, StreamStats, YouTubeEngine } from '@/playback/youtube/engine';
 import type { AutomixGraph, AutoDJSnapshot } from '@/playback/automix';
+import {
+  createSharedAudioHub,
+  probeMaxChannelCount,
+  readStoredSpatialSetting,
+  resolveSpatialMode,
+  writeStoredSpatialSetting,
+  type ResolvedSpatialMode,
+  type SharedAudioHub,
+  type SpatialAudioSetting,
+} from '@/playback/spatialAudio';
 
 export interface NowPlaying {
   videoId: string;
@@ -84,6 +94,12 @@ interface PlayerState extends Settings {
   automixState: AutoDJSnapshot | null;
   /** A loop mix is playing from its decks: read the position from getPlayhead(), not the element. */
   mixing: boolean;
+  /** Web Audio Spatial Audio setting ('off' | 'auto' | 'surround71' | 'headphones'), persisted in localStorage. */
+  spatialAudio: SpatialAudioSetting;
+  /** Active resolved Spatial Audio mode ('off' | 'surround71' | 'headphones'). */
+  spatialResolved: ResolvedSpatialMode;
+  /** Detected destination.maxChannelCount (8+ unlocks 7.1 Surround). */
+  spatialMaxChannels: number;
 
   /** Plays [tracks] as the context (an album, a playlist), from [startIndex]. */
   playTracks: (tracks: Track[], startIndex: number, source: QueueSource) => void;
@@ -113,6 +129,7 @@ interface PlayerState extends Settings {
   setAutomix: (on: boolean) => void;
   setAutomixBars: (bars: number) => void;
   setShowNerdStats: (on: boolean) => void;
+  setSpatialAudio: (setting: SpatialAudioSetting) => void;
 }
 
 // ---- Settings, kept across visits ---------------------------------------------------
@@ -276,20 +293,67 @@ function applyVolumes() {
     video.muted = true;
   }
 
-  if (graph) {
+  if (audioHub) {
     // Routed through Web Audio: the elements stay at 1 and the graph carries volume and the fade.
-    const now = graph.ctx.currentTime;
-    graph.master.gain.setTargetAtTime(level, now, 0.015);
+    const now = audioHub.ctx.currentTime;
+    audioHub.master.gain.setTargetAtTime(level, now, 0.015);
     (decks ?? []).forEach((deck, n) => {
       deck.audio.muted = false;
       deck.audio.volume = 1;
-      graph!.decks[n]!.fader.gain.setTargetAtTime(deck.gain, now, 0.015);
+      if (graph) {
+        graph.decks[n]!.fader.gain.setTargetAtTime(deck.gain, now, 0.015);
+      } else {
+        audioHub!.directFaders[n]?.gain.setTargetAtTime(deck.gain, now, 0.015);
+      }
     });
     return;
   }
   for (const deck of decks ?? []) {
     deck.audio.muted = muted;
     deck.audio.volume = level * deck.gain;
+  }
+}
+
+// ---- Shared Web Audio Hub (Spatial Audio + AutoMix) -----------------------------------
+
+let audioHub: SharedAudioHub | null = null;
+const initialSpatialSetting = readStoredSpatialSetting();
+const initialMaxChannels = probeMaxChannelCount();
+
+function ensureAudioHub(): SharedAudioHub | null {
+  const all = decks;
+  if (!all) return null;
+  if (!audioHub) {
+    audioHub = createSharedAudioHub(all.map((d) => d.audio));
+    const maxCh = audioHub.spatial.maxChannelCount;
+    const setting = usePlayer.getState().spatialAudio;
+    const resolved = resolveSpatialMode(setting, maxCh);
+    audioHub.spatial.setMode(resolved);
+    usePlayer.setState({ spatialMaxChannels: maxCh, spatialResolved: resolved });
+    applyVolumes();
+  }
+  if (audioHub.ctx.state === 'suspended') {
+    void audioHub.ctx.resume().catch(() => {});
+  }
+  return audioHub;
+}
+
+function syncSpatialAudio(): void {
+  const { spatialAudio, spatialMaxChannels } = usePlayer.getState();
+  if (spatialAudio !== 'off' && decks && !audioHub) {
+    ensureAudioHub();
+    return;
+  }
+  if (audioHub) {
+    const maxCh = audioHub.spatial.maxChannelCount;
+    const resolved = resolveSpatialMode(spatialAudio, maxCh);
+    audioHub.spatial.setMode(resolved);
+    usePlayer.setState({ spatialMaxChannels: maxCh, spatialResolved: resolved });
+    if (spatialAudio !== 'off' && audioHub.ctx.state === 'suspended') {
+      void audioHub.ctx.resume().catch(() => {});
+    }
+  } else {
+    usePlayer.setState({ spatialResolved: resolveSpatialMode(spatialAudio, spatialMaxChannels) });
   }
 }
 
@@ -310,6 +374,8 @@ let holding = false;
 function ensureAutomix(): Promise<AutomixGraph | null> {
   const all = decks;
   if (!all) return Promise.resolve(null);
+  const hub = ensureAudioHub();
+  if (!hub) return Promise.resolve(null);
   graphPromise ??= import('@/playback/automix').then(({ createAutomixGraph, analyzer }) => {
     const built = createAutomixGraph(
       all.map((d) => d.audio),
@@ -353,7 +419,9 @@ function ensureAutomix(): Promise<AutomixGraph | null> {
         },
       }),
       (snap) => usePlayer.setState({ automixState: snap }),
+      { ctx: hub.ctx, master: hub.master, sources: hub.sources },
     );
+    hub.automixAttached = true;
     graph = built;
     applyVolumes();
     if (import.meta.env.DEV) Object.assign(window, { __bcAutomix: built, __bcAnalyzer: analyzer });
@@ -493,6 +561,9 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   deck: 0,
   automixState: null,
   mixing: false,
+  spatialAudio: initialSpatialSetting,
+  spatialResolved: resolveSpatialMode(initialSpatialSetting, initialMaxChannels),
+  spatialMaxChannels: initialMaxChannels,
 
   playTracks(tracks, startIndex, source) {
     if (!tracks.length) return;
@@ -646,7 +717,7 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
     const audio = getAudio();
     const resuming = !audio || audio.paused || status === 'error';
     // A routed graph left suspended (no gesture when it was built) would play silence.
-    if (resuming) void graph?.ctx.resume();
+    if (resuming) void (audioHub?.ctx ?? graph?.ctx)?.resume();
     // A listener in a party the host has locked: the press moves this device alone.
     if (partyHooks?.onLockedTransport(resuming)) return;
     if (!audio || status === 'error') {
@@ -781,6 +852,12 @@ export const usePlayer = create<PlayerState>()((set, get) => ({
   setShowNerdStats(showNerdStats) {
     set({ showNerdStats });
     saveSettings(get());
+  },
+
+  setSpatialAudio(spatialAudio) {
+    writeStoredSpatialSetting(spatialAudio);
+    set({ spatialAudio });
+    syncSpatialAudio();
   },
 }));
 
@@ -935,6 +1012,7 @@ async function startAt(at: number, { startSec = 0, auto = false, autoplay = true
     applyTrack(track, entry.track);
     if (!autoplay) usePlayer.setState({ status: 'paused' });
     afterTrackStarted();
+    syncSpatialAudio();
     syncAutomix();
   } catch (error) {
     if (token !== loadToken || (error instanceof Error && error.name === 'SupersededError')) return;

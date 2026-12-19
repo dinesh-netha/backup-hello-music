@@ -12,13 +12,17 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -26,6 +30,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -35,10 +41,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
+import coil3.compose.AsyncImage
+import com.music.hellomusic.data.model.HEADER_ART_PX
+import com.music.hellomusic.data.model.artworkAt
 import com.music.hellomusic.sharedui.resources.*
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
-import com.music.hellomusic.ui.player.MeshGradientBackground
 import com.music.hellomusic.ui.player.rememberArtworkColors
 import java.util.Locale
 
@@ -98,8 +106,21 @@ fun ReplayCreditCard(
     memberSince: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    holderAvatarUrl: String? = null,
 ) {
     val palette = rememberArtworkColors(artworkUrl)
+    val highResArtworkUrl = artworkUrl?.artworkAt(HEADER_ART_PX)
+    val fallbackBrush = if (artworkUrl != null && palette.colors.size >= 2) {
+        Brush.linearGradient(
+            colors = listOf(
+                palette.colors[0],
+                palette.colors[1],
+                palette.colors.getOrElse(2) { palette.colors[0] },
+            ),
+        )
+    } else {
+        DarkCardFallbackBrush
+    }
     Box(
         modifier = modifier
             .aspectRatio(CARD_RATIO)
@@ -107,23 +128,37 @@ fun ReplayCreditCard(
             .clip(CardShape)
             .clickable(onClick = onClick),
     ) {
-        MeshGradientBackground(
-            palette = palette,
-            trackKey = artworkUrl ?: label,
-            blurRadius = 34.dp,
-            animated = false,
+        // Fallback gradient (dominant artwork colors once extracted, or dark card base)
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(fallbackBrush),
         )
-        // Deepened towards the foot, where the embossed lines are: the mesh is
-        // built to be bright and those lines are pale, and without this the
-        // cardholder name lands on whichever blob happened to drift under it.
+        // High-res featured artwork, cropped full-bleed with subtle Apple Music zoom & soft blur
+        if (highResArtworkUrl != null) {
+            AsyncImage(
+                model = highResArtworkUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = ARTWORK_OVERSCAN
+                        scaleY = ARTWORK_OVERSCAN
+                    }
+                    .blur(ARTWORK_BLUR_RADIUS),
+            )
+        }
+        // Dark gradient scrim (30% black at top -> 70% black at bottom) so white text
+        // and logo remain legible over bright or high-contrast album covers.
         Box(
             Modifier
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.0f to Color.Black.copy(alpha = 0.18f),
-                        0.55f to Color.Black.copy(alpha = 0.30f),
-                        1.0f to Color.Black.copy(alpha = 0.55f),
+                        0.0f to Color.Black.copy(alpha = 0.30f),
+                        0.5f to Color.Black.copy(alpha = 0.48f),
+                        1.0f to Color.Black.copy(alpha = 0.70f),
                     ),
                 ),
         )
@@ -180,6 +215,17 @@ fun ReplayCreditCard(
             // leaving the whole upper half of a full-width card empty.
             Spacer(Modifier.weight(0.85f))
             Row(verticalAlignment = Alignment.Bottom) {
+                if (!holderAvatarUrl.isNullOrBlank()) {
+                    AsyncImage(
+                        model = holderAvatarUrl,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(22.dp)
+                            .clip(CircleShape),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
                 Column(Modifier.weight(1f)) {
                     Embossed(
                         text = holder.ifBlank { stringResource(Res.string.default_replay_holder) }
@@ -305,6 +351,118 @@ private val EmbossShadow = Shadow(
 )
 
 private val CardShape = RoundedCornerShape(20.dp)
+
+private val DarkCardFallbackBrush = Brush.verticalGradient(
+    listOf(Color(0xFF28282E), Color(0xFF141418)),
+)
+
+private val ARTWORK_BLUR_RADIUS = 10.dp
+private const val ARTWORK_OVERSCAN = 1.08f
+
+/**
+ * Single signed-out card shown on Library instead of fake/placeholder stats.
+ */
+@Composable
+fun SignedOutReplayCard(
+    prompt: String,
+    signInLabel: String,
+    onSignIn: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .aspectRatio(CARD_RATIO)
+            .shadow(16.dp, CardShape, clip = false)
+            .clip(CardShape)
+            .background(DarkCardFallbackBrush)
+            .clickable(onClick = onSignIn),
+    ) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                Text(
+                    text = stringResource(Res.string.your_listening_experience).uppercase(Locale.getDefault()),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.W700,
+                    letterSpacing = 1.4.sp,
+                    lineHeight = 13.sp,
+                    color = Color.White.copy(alpha = 0.72f),
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(10.dp))
+                Icon(
+                    painter = painterResource(Res.drawable.ic_logo),
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(width = 34.dp, height = 22.dp),
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = prompt,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.W700,
+                color = Color.White,
+            )
+            Spacer(Modifier.height(12.dp))
+            Button(
+                onClick = onSignIn,
+                shape = RoundedCornerShape(999.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color.White,
+                    contentColor = Color(0xFF141418),
+                ),
+            ) {
+                Text(text = signInLabel, fontWeight = FontWeight.W700)
+            }
+        }
+    }
+}
+
+/**
+ * Single empty-state card shown when signed in but no listening history is available yet.
+ */
+@Composable
+fun EmptyReplayCard(
+    message: String,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .aspectRatio(CARD_RATIO)
+            .shadow(16.dp, CardShape, clip = false)
+            .clip(CardShape)
+            .background(DarkCardFallbackBrush),
+    ) {
+        Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 16.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                Text(
+                    text = stringResource(Res.string.your_listening_experience).uppercase(Locale.getDefault()),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.W700,
+                    letterSpacing = 1.4.sp,
+                    lineHeight = 13.sp,
+                    color = Color.White.copy(alpha = 0.72f),
+                    modifier = Modifier.weight(1f),
+                )
+                Spacer(Modifier.width(10.dp))
+                Icon(
+                    painter = painterResource(Res.drawable.ic_logo),
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(width = 34.dp, height = 22.dp),
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = message,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.W600,
+                color = Color.White.copy(alpha = 0.85f),
+            )
+            Spacer(Modifier.weight(0.5f))
+        }
+    }
+}
 
 /** Whose card it is when there is no signed-in account to name. */
 

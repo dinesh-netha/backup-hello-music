@@ -70,7 +70,7 @@ export const useDesktopConnection = create<DesktopStoreState>((set, get) => ({
   ytm: { ...EMPTY_YTM_TAB_STATE },
   mode: 'standalone',
   userForcedStandalone: false,
-  setupOpen: isTauriDesktop() && !loadSetupCompleted(),
+  setupOpen: (isTauriDesktop() && !loadSetupCompleted()) || (typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('desktop-setup') === '1'),
   setupCompleted: loadSetupCompleted(),
 
   setSetupOpen(setupOpen) {
