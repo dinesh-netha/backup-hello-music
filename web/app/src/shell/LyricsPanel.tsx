@@ -464,7 +464,20 @@ export function LyricsPanel({ variant = 'panel' }: { variant?: 'panel' | 'full' 
           <Loader2 size={20} className="animate-spin" />
         </div>
       ) : result ? (
-        <LyricsView ttml={result.ttml} full={full} />
+        <>
+          <LyricsView ttml={result.ttml} full={full} />
+          <div className="pointer-events-auto shrink-0 px-4 py-1.5 text-right type-[400_11px/14px] text-white/40">
+            Lyrics style by{' '}
+            <a
+              href="https://github.com/binimum/am-lyrics"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline decoration-white/25 underline-offset-2 transition-colors hover:text-white/75"
+            >
+              binimum/am-lyrics
+            </a>
+          </div>
+        </>
       ) : picked ? (
         <div className={empty}>
           <p className={emptyTitle}>Not on {sourceById(picked)?.label ?? 'this provider'}</p>

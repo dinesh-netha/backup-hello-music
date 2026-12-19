@@ -18,7 +18,6 @@ import { FavoriteButton } from '@/components/music/FavoriteButton';
 import { TrackMenu } from '@/components/music/TrackMenu';
 import { albumHref } from '@/components/music/links';
 import { AlbumArtwork } from '@/components/music/AlbumArtwork';
-import { useAlbumArt } from '@/data/artwork/useAlbumArt';
 import { VideoSurface } from '@/components/music/VideoSurface';
 import { artworkAtPixels } from '@/lib/artwork';
 import { usePlayer } from '@/state/player';
@@ -290,22 +289,8 @@ export function FullScreenPlayer() {
     }
   };
 
-  const masterArt = useAlbumArt(
-    nowPlaying
-      ? {
-          videoId: nowPlaying.videoId,
-          title: nowPlaying.title,
-          artist: nowPlaying.artist,
-          album: track?.album?.name ?? null,
-          albumId: track?.album?.id ?? null,
-          youtubeUrl: nowPlaying.artworkUrl,
-        }
-      : null,
-  );
-
   if (!nowPlaying) return null;
   const { videoId, title, artist } = nowPlaying;
-  const fullResArtworkUrl = masterArt.art?.url ?? nowPlaying.artworkUrl;
   const album = track?.album ?? null;
   const isExclusiveArz = isExclusiveAnuvJainArzKiyaHai({
     videoId,
@@ -368,8 +353,7 @@ export function FullScreenPlayer() {
         />
       ) : (
         <DynamicAlbumBackground
-          artworkUrl={fullResArtworkUrl}
-          fallbackArtworkUrl={nowPlaying.artworkUrl}
+          artworkUrl={nowPlaying.artworkUrl}
           variant="fullscreen"
           paused={theater}
           className={theater ? 'invisible' : undefined}
@@ -437,11 +421,10 @@ export function FullScreenPlayer() {
                 : ' aspect-square scale-100 shadow-[0_14px_38px_rgb(0_0_0/0.34),0_2px_10px_rgb(0_0_0/0.22)] ring-1 ring-inset ring-white/8'
             }${column && !videoRequested ? ' max-md:hidden' : ''}${column && videoRequested ? ' max-md:w-full max-md:max-h-[28dvh]' : ''}${theater ? ' hidden' : ''}`}
           >
-            {/* Pre-decoded 4K/3000px official master cover with seamless fallback to YouTube =s0 master. */}
+            {/* Keep the exact same track artwork before and after opening fullscreen, upgraded to its native =s0 master. */}
             <AlbumArtwork
               videoId={videoId}
-              artworkUrl={fullResArtworkUrl}
-              fallbackArtworkUrl={nowPlaying.artworkUrl}
+              artworkUrl={nowPlaying.artworkUrl}
               className="absolute inset-0 rounded-[inherit] shadow-none"
             />
             {videoRequested && column && (

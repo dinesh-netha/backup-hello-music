@@ -44,9 +44,13 @@ keystore.properties
 AGENTS.md
 /output/
 
-# Built packages — release APKs/bundles are handed out, never committed
+# Built packages — release APKs/bundles/installers are handed out, never committed
 *.apk
 *.aab
+release-windows/
+
+# Rust / Tauri build artifacts
+web/src-tauri/target/
 
 # Claude Code session files (launch configs, worktrees)
 .claude/

@@ -1,4 +1,4 @@
-import { ChevronRight, Users } from 'lucide-react';
+import { ArrowUpRight, ChevronRight, Users } from 'lucide-react';
 import { lazy, Suspense, useState, type ComponentType, type ReactNode } from 'react';
 import { MdOutlineExtension } from 'react-icons/md';
 import { SiApplemusic, SiDiscord, SiSpotify, SiYoutubemusic } from 'react-icons/si';
@@ -222,6 +222,90 @@ export default function SettingsPage() {
             {present ? <LyricSourcesAccess /> : <span className={settingsUi.value}>Needs the extension</span>}
           </div>
         </section>
+        <p className={settingsUi.footer}>
+          Synced lyrics styling and word-by-word renderer powered by{' '}
+          <a
+            href="https://github.com/binimum/am-lyrics"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline decoration-current/40 underline-offset-2 hover:text-primary"
+          >
+            am-lyrics
+          </a>{' '}
+          by binimum.
+        </p>
+
+        <h2 className={settingsUi.sectionHeader}>About &amp; License</h2>
+        <section className={settingsUi.group}>
+          <a
+            href="https://github.com/dinesh-netha/hello-music"
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`${settingsUi.integrationPlain} ${settingsUi.linkRow}`}
+          >
+            <span className={settingsUi.integrationName}>Source Code</span>
+            <span className={settingsUi.value}>
+              GitHub
+              <ArrowUpRight size={15} />
+            </span>
+          </a>
+          <a
+            href="https://github.com/kushagrasinghx/BitChord"
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`${settingsUi.integrationPlain} ${settingsUi.linkRow}`}
+          >
+            <span className={settingsUi.integrationName}>Upstream Project</span>
+            <span className={settingsUi.value}>
+              kushagrasinghx/BitChord
+              <ArrowUpRight size={15} />
+            </span>
+          </a>
+          <a
+            href="https://www.gnu.org/licenses/gpl-3.0.html"
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`${settingsUi.integrationPlain} ${settingsUi.linkRow}`}
+          >
+            <span className={settingsUi.integrationName}>License</span>
+            <span className={settingsUi.value}>
+              GNU GPL v3.0
+              <ArrowUpRight size={15} />
+            </span>
+          </a>
+        </section>
+        <p className={settingsUi.footer}>
+          Hello Music is free software (modified 2026), forked from and built upon{' '}
+          <a
+            href="https://github.com/kushagrasinghx/BitChord"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-secondary underline decoration-current/40 underline-offset-2 hover:text-primary"
+          >
+            kushagrasinghx/BitChord
+          </a>{' '}
+          (Copyright &copy; Kushagra Singh &amp; BitChord Contributors; modifications &copy; 2026 Hello Music
+          Contributors). Distributed under the{' '}
+          <a
+            href="https://www.gnu.org/licenses/gpl-3.0.html"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline decoration-current/40 underline-offset-2 hover:text-primary"
+          >
+            GNU General Public License v3.0
+          </a>{' '}
+          (with GNU AGPL v3.0 applying to AutoMix components) with <strong>NO WARRANTY</strong>. Includes synced lyrics
+          renderer by{' '}
+          <a
+            href="https://github.com/binimum/am-lyrics"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline decoration-current/40 underline-offset-2 hover:text-primary"
+          >
+            binimum/am-lyrics
+          </a>
+          .
+        </p>
       </div>
       {lyrics && (
         <Suspense fallback={null}>
