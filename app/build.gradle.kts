@@ -582,14 +582,18 @@ abstract class BundleWearApk : DefaultTask() {
 
 if (providers.gradleProperty("hellomusic.bundleWear").orNull != "false" && findProject(":wearos") != null) {
     androidComponents.onVariants { variant ->
-        val flavor = variant.productFlavors.firstOrNull { it.first == "env" }?.second ?: return@onVariants
         val type = variant.buildType ?: return@onVariants
         // The benchmark build has no watch counterpart.
         if (type != "debug" && type != "release") return@onVariants
         val cap = variant.name.replaceFirstChar { it.uppercase() }
+        val wearApk = configurations.create("wearApk$cap") {
+            isCanBeConsumed = false
+            isCanBeResolved = true
+            isTransitive = false
+        }
+        dependencies.add(wearApk.name, dependencies.project(mapOf("path" to ":wearos", "configuration" to "wearApk$cap")))
         val bundle = tasks.register<BundleWearApk>("bundleWearApk$cap") {
-            dependsOn(":wearos:assemble$cap")
-            apks.from(rootProject.layout.projectDirectory.dir("wearos/build/outputs/apk/$flavor/$type"))
+            apks.from(wearApk)
         }
         variant.sources.assets?.addGeneratedSourceDirectory(bundle, BundleWearApk::outputDir)
     }

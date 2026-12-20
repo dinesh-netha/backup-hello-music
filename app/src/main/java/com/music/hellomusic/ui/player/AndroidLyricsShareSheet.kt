@@ -7,7 +7,7 @@ import androidx.compose.ui.draw.blur
 import com.music.hellomusic.data.canvas.CanvasArtwork
 import com.music.hellomusic.data.canvas.CanvasRepository
 import com.music.hellomusic.data.canvas.CanvasSource
-import com.music.hellomusic.ui.screens.SegmentedControl
+import com.music.hellomusic.ui.components.PillSegmentedControl
 import java.io.File
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -105,41 +105,14 @@ internal fun AndroidLyricsShareSheet(
     // Remembered across shares: someone who takes the mark off wants it off.
     val showLogo by AppSettings.lyricsCardLogo.collectAsStateWithLifecycle()
 
-    // The song's animated covers, each offered as a background when it exists.
-    // The player's own gradient is the default, and all there is until these
-    // come back (or when neither does).
-    // The player's own clip is in hand already, so it is offered from the
-    // first frame; the other source fills in when its search comes back.
-    var clips by remember(request) {
-        mutableStateOf(
-            CanvasRepository.cached(request.song)?.let { mapOf(it.source to it) }.orEmpty(),
-        )
-    }
-    LaunchedEffect(request) {
-        clips = clips + runCatching { CanvasRepository.shareClipsFor(request.song) }.getOrDefault(emptyMap())
-    }
     var background by remember(request) { mutableStateOf(ShareBackground.GRADIENT) }
-    // Video — the song, the words sweeping with it, on the gradient or a
-    // Canvas — or Image: the still card, every line lit white. Image has no
-    // background choice; the clip only exists in motion.
     var asVideo by remember(request) { mutableStateOf(true) }
-    val clip = background.source?.takeIf { asVideo }?.let(clips::get)?.let { found ->
-        // A story is 9:16: the 3:4 rendition crops to it with less thrown away.
-        if (story) found.copy(url = found.portraitUrl ?: found.url) else found
-    }
-    // Synced lines carry where they are sung: the share becomes a video of
-    // that stretch of the song, each line lighting up as the vocal reaches it.
+    val simple = background == ShareBackground.SIMPLE
     val timeline = remember(request) { shareTimeline(request.lines) }
-    // Nothing would move in a video with no vocal to follow and no clip.
-    val videoPossible = timeline != null || clips.isNotEmpty()
-    val isVideo = asVideo && (clip != null || timeline != null)
-    // Saving runs from the tap until the file is in the gallery: the export,
-    // then the copy. "Saved!" only once both are done.
+    val videoPossible = timeline != null
+    val isVideo = asVideo && timeline != null
     var saving by remember(request) { mutableStateOf(false) }
 
-    // The card laid out once and drawable at any moment of the song: the
-    // preview runs it on the song's own clock, so what is shared is what was
-    // seen. [image] is the still card, for the frame's shape and for a PNG.
     var painter by remember(request) { mutableStateOf<LyricsCardPainter?>(null) }
     LaunchedEffect(request, story, showLogo, background, asVideo) {
         image = null
@@ -147,7 +120,7 @@ internal fun AndroidLyricsShareSheet(
         failed = false
         saved = false
         runCatching {
-            val paint = lyricsCardPainter(context, request, story, showLogo, transparent = clip != null)
+            val paint = lyricsCardPainter(context, request, story, showLogo, transparent = false, simple = simple)
             image = withContext(Dispatchers.Default) { paint.render(null) }
             painter = paint
         }.onFailure { failed = true }
@@ -157,14 +130,12 @@ internal fun AndroidLyricsShareSheet(
     var exporting by remember(request) { mutableStateOf(false) }
     var exported by remember(request) { mutableStateOf<Pair<Any, File>?>(null) }
     suspend fun videoFile(): File? {
-        val look = listOf(clip, story, showLogo)
+        val look = listOf(background, story, showLogo)
         exported?.takeIf { it.first == look && it.second.exists() }?.let { return it.second }
         exporting = true
         return try {
-            // The export lays its own background — the clip, or the backdrop —
-            // so the card it is handed is always the bare one.
             val overlay = lyricsCardPainter(context, request, story, showLogo, transparent = true)
-            exportLyricsVideo(context, request, clip, overlay, portrait = story)
+            exportLyricsVideo(context, request, clip = null, painter = overlay, portrait = story, simple = simple)
                 ?.also { exported = look to it }
         } finally {
             exporting = false
@@ -179,6 +150,7 @@ internal fun AndroidLyricsShareSheet(
         titleGap = 2.dp,
         // Tall enough that Save and Share are on screen without a scroll.
         maxHeight = (LocalConfiguration.current.screenHeightDp * DRAWER_SCREEN_SHARE).dp,
+        lightFrost = true,
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -188,12 +160,12 @@ internal fun AndroidLyricsShareSheet(
             Text(
                 text = stringResource(R.string.lyrics_share_description),
                 style = MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.7f),
+                color = LightFrostInk.copy(alpha = 0.68f),
                 textAlign = TextAlign.Start,
                 modifier = Modifier.fillMaxWidth().padding(start = 4.dp),
             )
 
-            SegmentedControl(
+            PillSegmentedControl(
                 options = listOf(
                     stringResource(R.string.lyrics_share_video),
                     stringResource(R.string.lyrics_share_image),
@@ -204,23 +176,18 @@ internal fun AndroidLyricsShareSheet(
                     asVideo = it == 0
                 },
                 disabled = if (videoPossible) emptySet() else setOf(0),
+                lightSurface = true,
             )
 
-            if (asVideo && videoPossible) {
-                // Apple and Spotify are always shown, greyed out when the song
-                // has none; the other providers' clip only when there is one.
-                val choices = ShareBackground.entries.filter {
-                    it != ShareBackground.OTHER || CanvasSource.OTHER in clips
-                }
-                SegmentedControl(
-                    options = choices.map { stringResource(it.label) },
-                    selectedIndex = choices.indexOf(background).coerceAtLeast(0),
-                    onSelect = { background = choices[it] },
-                    disabled = choices.withIndex()
-                        .filter { (_, choice) -> choice.source != null && choice.source !in clips }
-                        .mapTo(HashSet()) { it.index },
-                )
-            }
+            PillSegmentedControl(
+                options = ShareBackground.entries.map { it.label },
+                selectedIndex = ShareBackground.entries.indexOf(background).coerceAtLeast(0),
+                onSelect = {
+                    haptics.play(Haptic.Tap)
+                    background = ShareBackground.entries[it]
+                },
+                lightSurface = true,
+            )
 
             val bitmap = image
             // The card is only as tall as its lines, so the frame follows it:
@@ -237,28 +204,14 @@ internal fun AndroidLyricsShareSheet(
             if (bitmap == null) {
                 Box(
                     modifier = preview
-                        .background(Color.White.copy(alpha = 0.06f)),
+                        .background(Color.Black.copy(alpha = 0.06f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(26.dp),
                         strokeWidth = 2.5.dp,
-                        color = Color.White.copy(alpha = 0.75f),
+                        color = LightFrostInk.copy(alpha = 0.75f),
                     )
-                }
-            } else if (clip != null) {
-                // The clip live under the card, blurred and dimmed the way the
-                // export draws it.
-                Box(modifier = preview, contentAlignment = Alignment.Center) {
-                    CanvasArtworkPlayer(
-                        canvas = clip,
-                        isPlaying = true,
-                        modifier = Modifier.matchParentSize().blur(PREVIEW_BLUR),
-                    )
-                    // As dark as the export's: about the player's own backdrop.
-                    Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = CLIP_SCRIM)))
-                    CardPreview(painter, bitmap, timeline.takeIf { isVideo }, Modifier.matchParentSize())
-                    if (exporting) ExportSpinner()
                 }
             } else {
                 Box(modifier = preview, contentAlignment = Alignment.Center) {
@@ -274,6 +227,7 @@ internal fun AndroidLyricsShareSheet(
                 accent = false,
                 enabled = image != null,
                 plainFill = PlainFill,
+                plainForeground = LightFrostInk,
                 modifier = Modifier.fillMaxWidth(),
                 onClick = {
                     haptics.play(Haptic.Tap)
@@ -300,7 +254,7 @@ internal fun AndroidLyricsShareSheet(
                 Text(
                     text = stringResource(R.string.lyrics_share_show_logo),
                     style = MaterialTheme.typography.bodyLarge,
-                    color = Color.White,
+                    color = LightFrostInk,
                     modifier = Modifier.weight(1f),
                 )
                 // The row is the toggle; the switch only shows its state.
@@ -326,6 +280,7 @@ internal fun AndroidLyricsShareSheet(
                     accent = false,
                     enabled = image != null && !exporting && !saving,
                     plainFill = PlainFill,
+                    plainForeground = LightFrostInk,
                     modifier = Modifier.weight(1f),
                     // Once the file is in the gallery the button says so
                     // itself — a check and "Saved!" — so the line under the
@@ -360,8 +315,10 @@ internal fun AndroidLyricsShareSheet(
                 ShareAction(
                     label = stringResource(R.string.share),
                     icon = Icons.Rounded.IosShare,
-                    accent = true,
+                    accent = false,
                     enabled = image != null && !exporting && !saving,
+                    plainFill = LightFrostInk,
+                    plainForeground = Color.White,
                     modifier = Modifier.weight(1f),
                     onClick = {
                         val drawn = image
@@ -403,13 +360,9 @@ private const val LYRICS_FILE_NAME = "lyrics.png"
  * What the card sits on: the player's gradient, or one of the song's animated
  * covers — which turns Save and Share into a video.
  */
-private enum class ShareBackground(@param:StringRes val label: Int, val source: CanvasSource?) {
-    GRADIENT(R.string.lyrics_share_gradient, null),
-    APPLE(R.string.lyrics_share_apple_canvas, CanvasSource.APPLE),
-    SPOTIFY(R.string.lyrics_share_spotify_canvas, CanvasSource.SPOTIFY),
-
-    /** The player's clip when it came from Tidal or the community index: offered only then. */
-    OTHER(R.string.lyrics_share_canvas, CanvasSource.OTHER),
+private enum class ShareBackground(val label: String) {
+    GRADIENT("Gradient"),
+    SIMPLE("Simple"),
 }
 
 /** Over the preview while the video is being made. */
@@ -482,6 +435,7 @@ private const val CLIP_SCRIM = 0.4f
 /** About the blur the export draws, at the preview's size. */
 private val PREVIEW_BLUR = 10.dp
 
-/** One fill for the sheet's plain controls: the story button, Save and the logo row. */
-private val PlainFill = Color.White.copy(alpha = 0.10f)
+/** One fill for the sheet's plain controls on white frosted glass. */
+private val PlainFill = Color.Black.copy(alpha = 0.06f)
+private val LightFrostInk = Color(0xFF141416)
 private const val LYRICS_FILE_PREFIX = "hellomusic-lyrics"

@@ -1,3 +1,4 @@
+import com.android.build.api.artifact.SingleArtifact
 import java.util.Properties
 
 plugins {
@@ -140,6 +141,24 @@ kotlin {
 // the phone's updater — which only takes assets starting "HelloMusic-" — can never
 // pick a watch APK by mistake.
 base.archivesName.set("HelloMusicWear")
+
+/*
+ * Expose each variant's built APK directory as a consumable configuration so
+ * :app's BundleWearApk task receives the real SingleArtifact.APK location —
+ * whether AGP wrote it to build/outputs/apk (CLI builds) or
+ * build/intermediates/apk (Android Studio Run/Deploy builds with injected
+ * device properties).
+ */
+androidComponents {
+    onVariants { variant ->
+        val cap = variant.name.replaceFirstChar { it.uppercase() }
+        configurations.create("wearApk$cap") {
+            isCanBeConsumed = true
+            isCanBeResolved = false
+            outgoing.artifact(variant.artifacts.get(SingleArtifact.APK))
+        }
+    }
+}
 
 dependencies {
     implementation("androidx.wear.compose:compose-material3:1.6.2")

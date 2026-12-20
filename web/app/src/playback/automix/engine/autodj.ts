@@ -139,6 +139,8 @@ export class AutoDJ {
   private beatSec: number | null = null;
   private outSungKey: string | null = null;
   private outLastLyricEndSec: number | null = null;
+  private scheduledWallMs: number | null = null;
+  private scheduledCtxAt = 0;
 
   constructor(
     private host: AutomixHost,
@@ -260,6 +262,7 @@ export class AutoDJ {
     this.window = null;
     this.blend = null;
     this.plan = null;
+    this.scheduledWallMs = null;
     this.nextKey = null;
     this.nextLoadedKey = null;
     this.candidates = [];
@@ -287,12 +290,29 @@ export class AutoDJ {
       const now = this.host.ctx.currentTime;
 
       if (this.state === 'scheduled' && this.plan && this.blend) {
+        if (this.host.ctx.state === 'suspended') {
+          void this.host.ctx.resume().catch(() => {});
+        }
+        const wallElapsedSec =
+          this.scheduledWallMs !== null ? (performance.now() - this.scheduledWallMs) / 1000 : 0;
         const handoffAt = this.loopTimes?.handoffAt ?? this.plan.t0 + this.plan.durationSec / 2;
-        if (!this.blend.handedOff && now >= handoffAt) {
+        const wallHandoffSec = Math.max(0, handoffAt - this.scheduledCtxAt);
+        const wallEndSec = Math.max(0, this.plan.t0 - this.scheduledCtxAt) + this.plan.durationSec;
+
+        if (
+          !this.blend.handedOff &&
+          (now >= handoffAt || (this.scheduledWallMs !== null && wallElapsedSec >= wallHandoffSec))
+        ) {
           this.blend.handedOff = true;
           this.host.handoff();
         }
-        if (now > this.plan.t0 + this.plan.durationSec + 0.3) this.completeTransition();
+        const ctxDone = now > this.plan.t0 + this.plan.durationSec + 0.3;
+        const wallDone = this.scheduledWallMs !== null && wallElapsedSec > wallEndSec + 1.0;
+        const elementEndedDone =
+          this.loopTimes === null && this.blend.handedOff && this.blend.from.audio.ended;
+        if (ctxDone || wallDone || elementEndedDone) {
+          this.completeTransition();
+        }
         this.push();
         return;
       }
@@ -514,6 +534,8 @@ export class AutoDJ {
     if (!this.bothAnalyzed) this.window = null;
     const grid = this.plan.style === 'crossfade' ? null : gridOf(cur);
     this.beatSec = grid ? grid.beatSec / outRate : null;
+    this.scheduledCtxAt = this.host.ctx.currentTime;
+    this.scheduledWallMs = performance.now();
     this.state = 'scheduled';
     this.onTransition?.(cur, next, this.plan, this.transitionBars);
   }
@@ -607,6 +629,8 @@ export class AutoDJ {
     this.blend = { from, to, handedOff: false };
     this.window = { videoId: cur.fileKey, startSec: plan.out.loop[0], endSec: plan.out.loop[1] };
     this.beatSec = plan.out.beatSec;
+    this.scheduledCtxAt = this.host.ctx.currentTime;
+    this.scheduledWallMs = performance.now();
     this.state = 'scheduled';
   }
 
@@ -615,8 +639,9 @@ export class AutoDJ {
     if (blend && this.loopTimes && this.loopDecks) {
       for (const d of this.loopDecks) d.stop();
       this.loopTimes = null;
-      this.host.hold(false);
     }
+    this.host.hold(false);
+    this.scheduledWallMs = null;
     this.loopPlan = null;
     this.loopPreparing = null;
     if (blend) {

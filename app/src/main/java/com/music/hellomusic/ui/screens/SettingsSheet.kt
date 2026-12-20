@@ -2266,9 +2266,10 @@ internal fun AccountCard(
     onClick: (() -> Unit)? = null,
     /** Sits inside a [SettingsGroup] that already supplies the card, so draws none of its own. */
     grouped: Boolean = false,
+    modifier: Modifier = Modifier,
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .then(
                 if (grouped) {
@@ -2692,10 +2693,11 @@ internal fun SettingsRow(
     iconPainter: Painter? = null,
     iconContent: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .then(if (onClick != null && enabled) Modifier.clickable(onClick = onClick) else Modifier)
             .alpha(if (enabled) 1f else 0.45f)

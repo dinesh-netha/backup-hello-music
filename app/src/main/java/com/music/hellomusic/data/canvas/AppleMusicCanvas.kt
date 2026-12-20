@@ -199,7 +199,7 @@ object AppleMusicCanvas {
         val wanted = splitArtists(artist)
         val credited = splitArtists(hitArtist)
         if (wanted.isEmpty() || credited.isEmpty()) return null
-        if (!wanted.all { want -> credited.any { it == want } }) return null
+        if (!wanted.any { want -> credited.any { it == want } }) return null
 
         var score = 10
 

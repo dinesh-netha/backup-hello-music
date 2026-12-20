@@ -90,3 +90,6 @@ const val MENU_FROST_ALPHA = 0.80f
 
 /** The menu panel's charcoal, and the player's — which is dark whatever the theme. */
 val MenuFrostDark = Color(0xFF1C1C1E)
+
+/** White frosted liquid glass fill for light-frosted player sheets & dialogs. */
+val MenuFrostWhite = Color(0xFFFFFBF9)

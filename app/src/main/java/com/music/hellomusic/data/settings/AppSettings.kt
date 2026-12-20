@@ -609,6 +609,12 @@ object AppSettings {
      */
     val disableBlendEffects = MutableStateFlow(false)
 
+    /** Fixed playback speed multiplier (0.9x) for the Liquid Glass menu morph. */
+    val liquidMenuSpeed = MutableStateFlow(0.9f)
+
+    /** Fixed peak strength multiplier (1.5x / 150%) for the Liquid Glass menu morph. */
+    val liquidMenuSmoothness = MutableStateFlow(1.5f)
+
     /**
      * Real backdrop-sampled glass (blur, lens refraction) on the floating nav bar,
      * Android 12+ only. On from the first launch wherever the phone can draw it.
@@ -1251,6 +1257,8 @@ object AppSettings {
         smartVersionAlignment.value = prefs.getBoolean(KEY_SMART_VERSION_ALIGNMENT, true)
         reduceDynamicBlur.value = prefs.getBoolean(KEY_REDUCE_BLUR, false)
         disableBlendEffects.value = prefs.getBoolean(KEY_DISABLE_BLEND_EFFECTS, false)
+        liquidMenuSpeed.value = 0.9f
+        liquidMenuSmoothness.value = 1.5f
         liquidGlass.value = prefs.getBoolean(KEY_LIQUID_GLASS, DEFAULT_LIQUID_GLASS)
         glassPerformance.value = prefs.getBoolean(KEY_GLASS_PERFORMANCE, false)
         progressiveBlur.value = prefs.getBoolean(KEY_PROGRESSIVE_BLUR, true)
@@ -1967,6 +1975,18 @@ object AppSettings {
         val editor = prefs.edit().putBoolean(KEY_REDUCE_BLUR, value)
         if (value) editor.putBoolean(KEY_HIGH_PERFORMANCE_MODE, false)
         editor.apply()
+    }
+
+    fun setLiquidMenuSpeed(value: Float) {
+        val clamped = value.coerceIn(0.1f, 2f)
+        liquidMenuSpeed.value = clamped
+        prefs.edit().putFloat(KEY_LIQUID_MENU_SPEED, clamped).apply()
+    }
+
+    fun setLiquidMenuSmoothness(value: Float) {
+        val clamped = value.coerceIn(0f, 2f)
+        liquidMenuSmoothness.value = clamped
+        prefs.edit().putFloat(KEY_LIQUID_MENU_SMOOTHNESS, clamped).apply()
     }
 
     fun setLiquidGlass(value: Boolean) {
@@ -2819,6 +2839,8 @@ object AppSettings {
     private const val KEY_SMART_VERSION_ALIGNMENT = "smart_version_alignment"
     private const val KEY_REDUCE_BLUR = "reduce_dynamic_blur"
     private const val KEY_DISABLE_BLEND_EFFECTS = "disable_blend_effects"
+    private const val KEY_LIQUID_MENU_SPEED = "liquid_menu_speed"
+    private const val KEY_LIQUID_MENU_SMOOTHNESS = "liquid_menu_smoothness"
     private const val KEY_LIQUID_GLASS = "liquid_glass"
 
     // What a fresh install opens in; saved choices always win. Getters, not

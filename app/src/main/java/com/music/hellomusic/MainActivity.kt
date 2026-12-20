@@ -132,7 +132,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.music.hellomusic.auth.DiscordLoginScreen
 import com.music.hellomusic.auth.SpotifyLoginScreen
 import com.music.hellomusic.auth.WebSessionMode
-import com.music.hellomusic.auth.YtMusicLoginScreen
+import com.music.hellomusic.auth.YtMusicSignInOverlay
 import com.music.hellomusic.data.AppUpdateChecker
 import com.music.hellomusic.data.LocalMediaRepository
 import com.music.hellomusic.data.listentogether.JamInviteLink
@@ -259,6 +259,8 @@ import com.music.hellomusic.ui.components.QueuePlaylistPicker
 import com.music.hellomusic.ui.components.ReorderPlaylistPage
 import com.music.hellomusic.ui.components.LongPressOrigin
 import com.music.hellomusic.ui.components.MenuAnchor
+import com.music.hellomusic.ui.components.ProvideSongInfoOpener
+import com.music.hellomusic.ui.components.SongInfoOverlay
 import com.music.hellomusic.ui.components.menuAnchor
 import com.music.hellomusic.ui.components.IosMenuPopover
 import com.music.hellomusic.ui.components.SongActionsMenu
@@ -707,6 +709,7 @@ private fun HelloMusicApp(
     var showAppLanguage by remember { mutableStateOf(false) }
     var showTranslationLanguage by remember { mutableStateOf(false) }
     var showAccountSelector by remember { mutableStateOf(false) }
+    var accountMenuAnchor by remember { mutableStateOf<Rect?>(null) }
     var showListenBrainzLogin by remember { mutableStateOf(false) }
     var showLastfmLogin by remember { mutableStateOf(false) }
     var showWebDavEditor by remember { mutableStateOf(false) }
@@ -720,6 +723,7 @@ private fun HelloMusicApp(
     var showSpotifyLogin by remember { mutableStateOf(false) }
     var discordDialog by remember { mutableStateOf<DiscordDialog?>(null) }
     var songActions by remember { mutableStateOf<Song?>(null) }
+    var songInfoOverlayTarget by remember { mutableStateOf<Song?>(null) }
     var showLyricsOffset by remember { mutableStateOf(false) }
     /**
      * Whether the track menu that is up was opened from the player.
@@ -3239,6 +3243,7 @@ private fun HelloMusicApp(
                                     webSession = WebSessionMode.SIGN_IN
                                 },
                                 onSwitchChannel = {
+                                    accountMenuAnchor = MenuAnchor.consume()
                                     viewModel.loadChannels()
                                     showAccountSelector = true
                                 },
@@ -4363,10 +4368,9 @@ private fun HelloMusicApp(
                             if (!isReleaseDetail) TopBarAccountButton(
                                 account = account,
                                 onClick = {
-                                    if (signedIn) {
-                                        viewModel.loadChannels()
-                                        showAccountSelector = true
-                                    } else navigator.push(AppRoute.Settings)
+                                    accountMenuAnchor = MenuAnchor.consume()
+                                    if (signedIn) viewModel.loadChannels()
+                                    showAccountSelector = true
                                 },
                                 onSwipeProfile = { forward -> viewModel.stepProfile(forward) },
                             )
@@ -5050,7 +5054,8 @@ private fun HelloMusicApp(
                     // sheet's own window, as the menu has to be to sit above
                     // the player. Not under "reduce dynamic blur": the panel
                     // is opaque then.
-                    val playerMenuUp = songActions != null && songMenuOrigin == null && menuFromPlayer
+                    val playerMenuUp = (songActions != null && songMenuOrigin == null && menuFromPlayer) ||
+                        (songInfoOverlayTarget != null && menuFromPlayer)
                     LaunchedEffect(playerMenuUp, reduceDynamicBlur) {
                         if (!playerMenuUp || reduceDynamicBlur) {
                             delay(SNAPSHOT_RELEASE_DELAY_MS)
@@ -5070,13 +5075,31 @@ private fun HelloMusicApp(
                             nowPlaying(playerSong)
                         }
                     }
-                    IosMenuPopover(
-                        item = songActions?.takeIf { songMenuOrigin == null && menuFromPlayer },
-                        anchor = songMenuAnchor,
-                        onDismiss = { songActions = null },
-                        backdrop = if (playerLiveCanvas) livePlayerBackdrop else playerBackdrop,
-                    ) { song ->
-                        songMenuBody(song)
+                    ProvideSongInfoOpener(
+                        onOpen = { target ->
+                            if (!AppSettings.reduceDynamicBlur.value && !playerLiveCanvas) playerBackdrop.capture()
+                            songInfoOverlayTarget = target
+                        },
+                    ) {
+                        IosMenuPopover(
+                            item = songActions?.takeIf { songMenuOrigin == null && menuFromPlayer },
+                            anchor = songMenuAnchor,
+                            onDismiss = { songActions = null },
+                            backdrop = if (playerLiveCanvas) livePlayerBackdrop else playerBackdrop,
+                            hazeState = playerMenuHaze,
+                        ) { song ->
+                            songMenuBody(song)
+                        }
+                    }
+                    if (menuFromPlayer) {
+                        songInfoOverlayTarget?.let { infoSong ->
+                            SongInfoOverlay(
+                                song = infoSong,
+                                backdrop = if (playerLiveCanvas) livePlayerBackdrop else playerBackdrop,
+                                hazeState = playerMenuHaze,
+                                onDismiss = { songInfoOverlayTarget = null },
+                            )
+                        }
                     }
                     HeldContextMenu(
                         item = songActions?.takeIf { menuFromPlayer },
@@ -5188,14 +5211,21 @@ private fun HelloMusicApp(
             LaunchedEffect(playerRaised) {
                 if (!playerRaised && menuFromPlayer) songActions = null
             }
-            IosMenuPopover(
-                item = songActions?.takeIf { songMenuOrigin == null && !(menuFromPlayer && playerRaised) },
-                anchor = songMenuAnchor,
-                onDismiss = { songActions = null },
-                backdrop = pageBackdrop,
-                hazeState = hazeState,
-            ) { song ->
-                songMenuBody(song)
+            ProvideSongInfoOpener(
+                onOpen = { target ->
+                    if (!AppSettings.reduceDynamicBlur.value) pageBackdrop.capture()
+                    songInfoOverlayTarget = target
+                },
+            ) {
+                IosMenuPopover(
+                    item = songActions?.takeIf { songMenuOrigin == null && !(menuFromPlayer && playerRaised) },
+                    anchor = songMenuAnchor,
+                    onDismiss = { songActions = null },
+                    backdrop = pageBackdrop,
+                    hazeState = hazeState,
+                ) { song ->
+                    songMenuBody(song)
+                }
             }
             // A closed menu forgets where it was held and what it hung off, so
             // whatever opens it next starts from nothing.
@@ -5699,96 +5729,27 @@ private fun HelloMusicApp(
             )
         }
 
-        // ---- Google sign-in (full screen WebView) ----
+        // ---- Google sign-in (device account picker -> instant WebView MergeSession) ----
         webSession?.let { mode ->
-            BackHandler { webSession = null }
-            // Raised by "Use this channel", read by the browser as "take the
-            // session from the page as it now stands". A counter rather than a
-            // flag so a second tap, after a failed first one, is still a new
-            // request rather than a value that was already true.
-            var captureRequest by remember(mode) { mutableIntStateOf(0) }
-            var captureFailed by remember(mode) { mutableStateOf(false) }
-            var pageReady by remember(mode) { mutableStateOf(false) }
-            var confirmingProfile by remember(mode) { mutableStateOf(false) }
-            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                Column(Modifier.fillMaxSize()) {
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .statusBarsPadding()
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        IconButton(onClick = { webSession = null }) {
-                            Icon(
-                                Icons.Rounded.Close,
-                                contentDescription = stringResource(R.string.close),
-                                tint = MaterialTheme.colorScheme.onBackground,
-                            )
-                        }
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                text = when (mode) {
-                                    WebSessionMode.SIGN_IN -> stringResource(R.string.sign_in_youtube_music)
-                                    WebSessionMode.SWITCH_CHANNEL -> stringResource(R.string.choose_profile)
-                                },
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onBackground,
-                            )
-                            if (pageReady) {
-                                Text(
-                                    text = if (captureFailed) {
-                                         stringResource(R.string.profile_unavailable)
-                                     } else {
-                                         stringResource(R.string.switch_profile_hint)
-                                    },
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 2,
-                                )
-                            }
-                        }
-                        if (pageReady) {
-                            TextButton(onClick = {
-                                captureFailed = false
-                                confirmingProfile = true
-                                captureRequest++
-                            }, enabled = !confirmingProfile) {
-                                Text(
-                                    if (confirmingProfile) stringResource(R.string.checking)
-                                    else stringResource(R.string.use_this_profile),
-                                )
+            YtMusicSignInOverlay(
+                mode = mode,
+                initialCookie = if (mode == WebSessionMode.SWITCH_CHANNEL) {
+                    googleAccounts.firstOrNull { it.accountId == activeAccountId }?.cookie
+                } else null,
+                onClose = { webSession = null },
+                onCaptured = { session, onDone ->
+                    viewModel.onWebSession(session, mode) { accepted ->
+                        onDone(accepted)
+                        if (accepted) {
+                            webSession = null
+                            if (mode == WebSessionMode.SIGN_IN) {
+                                navigator.clear()
+                                selectedTab = TAB_LIBRARY
                             }
                         }
                     }
-                    YtMusicLoginScreen(
-                        mode = mode,
-                        initialCookie = if (mode == WebSessionMode.SWITCH_CHANNEL) {
-                            googleAccounts.firstOrNull { it.accountId == activeAccountId }?.cookie
-                        } else null,
-                        captureRequest = captureRequest,
-                        onPageReady = { pageReady = it },
-                        onCaptureUnavailable = {
-                            confirmingProfile = false
-                            captureFailed = true
-                        },
-                        onCaptured = { session ->
-                            viewModel.onWebSession(session, mode) { accepted ->
-                                confirmingProfile = false
-                                if (accepted) {
-                                    webSession = null
-                                    if (mode == WebSessionMode.SIGN_IN) {
-                                        navigator.clear()
-                                        selectedTab = TAB_LIBRARY
-                                    }
-                                } else {
-                                    captureFailed = true
-                                }
-                            }
-                        },
-                    )
-                }
-            }
+                },
+            )
         }
 
         // ---- Update available (held until the welcome is done) ----
@@ -5836,109 +5797,51 @@ private fun HelloMusicApp(
             }
         }
 
-        if (showLyricsSources) {
-            BackHandler { showLyricsSources = false }
-            LyricsSourcesDialog(
-                hazeState = hazeState,
-                onDismiss = { showLyricsSources = false },
-            )
-        }
-
-        if (songSortMenuOpen) {
-            BackHandler { songSortMenuOpen = false }
-            FrostedSortMenu(
-                hazeState = hazeState,
-                selected = songSort,
-                // Only a page whose files carry track tags — a local album —
-                // has anything to sort by track number.
-                offerTrackNumber = (detail?.songs as? UiState.Success)?.data
-                    .orEmpty()
-                    .any { it.trackNumber != null },
-                onSelect = { option ->
-                    detail?.browseId?.let { AppSettings.setDetailSongSort(it, option) }
-                    songSortMenuOpen = false
-                },
-                // Flipping the date direction deliberately leaves the menu up:
-                // closing it here would cut the arrow's rotation animation off
-                // before it played, and the open menu lets the direction flip
-                // read against the list reordering behind the frost.
-                onFlipDateDirection = {
-                    detail?.browseId?.let { browseId ->
-                        val next = when (songSort) {
-                            SongSort.DATE_ADDED_DESC -> SongSort.DATE_ADDED_ASC
-                            SongSort.DATE_ADDED_ASC -> SongSort.DATE_ADDED_DESC
-                            else -> SongSort.DATE_ADDED_DESC
-                        }
-                        AppSettings.setDetailSongSort(browseId, next)
-                    }
-                },
-                onDismiss = { songSortMenuOpen = false },
-            )
-        }
-
-        val menuFolder = detail?.browseId?.takeIf { it.isDeviceFolder() }
-        if (folderMenuOpen && menuFolder != null) {
-            BackHandler { folderMenuOpen = false }
-            val downloadsFolder = menuFolder == "local:downloads"
-            val viewType = folderViewTypeOf(menuFolder)
-            FrostedFolderMenu(
-                hazeState = hazeState,
-                sort = folderSortOf(menuFolder),
-                viewType = viewType,
-                onSort = { option ->
-                    if (downloadsFolder) AppSettings.setDownloadedMusicSort(option)
-                    else AppSettings.setLocalMusicSort(option)
-                    folderMenuOpen = false
-                },
-                onToggleViewType = {
-                    val next = if (viewType == LibraryViewType.GRID) LibraryViewType.LIST else LibraryViewType.GRID
-                    if (downloadsFolder) AppSettings.setDownloadedMusicViewType(next)
-                    else AppSettings.setLocalMusicViewType(next)
-                    folderMenuOpen = false
-                },
-                onDismiss = { folderMenuOpen = false },
-            )
-        }
-
-        if (showAccountSelector) {
-            BackHandler { showAccountSelector = false }
-            AccountProfileSelector(
-                accounts = googleAccounts,
-                activeAccountId = activeAccountId,
-                activeProfileId = activeProfileId,
-                hazeState = hazeState,
-                onSelect = { selected, profile -> viewModel.selectProfile(selected.accountId, profile.profileId) },
-                onAddAccount = {
-                    showAccountSelector = false
-                    webSession = WebSessionMode.SIGN_IN
-                },
-                onRemoveAccount = { selected ->
-                    viewModel.removeAccount(selected.accountId)
-                    showAccountSelector = false
-                },
-                onOpenSettings = {
-                    showAccountSelector = false
-                    navigator.push(AppRoute.Settings)
-                },
-                onDismiss = { showAccountSelector = false },
-            )
-        }
-
-        if (showAppLanguage) {
-            BackHandler { showAppLanguage = false }
-            AppLanguageDialog(
-                hazeState = hazeState,
-                onDismiss = { showAppLanguage = false },
-            )
-        }
-
-        if (showTranslationLanguage) {
-            BackHandler { showTranslationLanguage = false }
-            TranslationLanguageDialog(
-                hazeState = hazeState,
-                onDismiss = { showTranslationLanguage = false },
-            )
-        }
+        HelloMusicSecondaryOverlays(
+            hazeState = hazeState,
+            pageBackdrop = pageBackdrop,
+            showLyricsSources = showLyricsSources,
+            onDismissLyricsSources = { showLyricsSources = false },
+            songSortMenuOpen = songSortMenuOpen,
+            songSort = songSort,
+            detailBrowseId = detail?.browseId,
+            offerTrackNumber = (detail?.songs as? UiState.Success)?.data
+                .orEmpty()
+                .any { it.trackNumber != null },
+            onDismissSongSort = { songSortMenuOpen = false },
+            folderMenuOpen = folderMenuOpen,
+            folderSortOf = folderSortOf,
+            folderViewTypeOf = folderViewTypeOf,
+            onDismissFolderMenu = { folderMenuOpen = false },
+            showAccountSelector = showAccountSelector,
+            accountMenuAnchor = accountMenuAnchor,
+            accountAvatarUrl = account?.thumbnailUrl,
+            googleAccounts = googleAccounts,
+            activeAccountId = activeAccountId,
+            activeProfileId = activeProfileId,
+            onSelectProfile = { selected, profile -> viewModel.selectProfile(selected.accountId, profile.profileId) },
+            onAddAccount = {
+                showAccountSelector = false
+                webSession = WebSessionMode.SIGN_IN
+            },
+            onRemoveAccount = { selected ->
+                viewModel.removeAccount(selected.accountId)
+                showAccountSelector = false
+            },
+            onOpenSettingsFromAccount = {
+                showAccountSelector = false
+                navigator.push(AppRoute.Settings)
+            },
+            onDismissAccountSelector = { showAccountSelector = false },
+            onClearAccountAnchor = { accountMenuAnchor = null },
+            menuFromPlayer = menuFromPlayer,
+            songInfoOverlayTarget = songInfoOverlayTarget,
+            onDismissSongInfo = { songInfoOverlayTarget = null },
+            showAppLanguage = showAppLanguage,
+            onDismissAppLanguage = { showAppLanguage = false },
+            showTranslationLanguage = showTranslationLanguage,
+            onDismissTranslationLanguage = { showTranslationLanguage = false },
+        )
 
         if (showListenBrainzLogin) {
             var tokenInput by remember { mutableStateOf(listenBrainzToken) }
@@ -6366,6 +6269,144 @@ private fun LibrarySort.localizedLabel(): String = when (this) {
     LibrarySort.TITLE_DESC -> stringResource(R.string.sort_title_descending)
 }
 
+@Composable
+private fun HelloMusicSecondaryOverlays(
+    hazeState: HazeState,
+    pageBackdrop: com.music.hellomusic.ui.components.backdrop.Backdrop,
+    showLyricsSources: Boolean,
+    onDismissLyricsSources: () -> Unit,
+    songSortMenuOpen: Boolean,
+    songSort: SongSort,
+    detailBrowseId: String?,
+    offerTrackNumber: Boolean,
+    onDismissSongSort: () -> Unit,
+    folderMenuOpen: Boolean,
+    folderSortOf: (String) -> LocalMusicSort,
+    folderViewTypeOf: (String) -> LibraryViewType,
+    onDismissFolderMenu: () -> Unit,
+    showAccountSelector: Boolean,
+    accountMenuAnchor: Rect?,
+    accountAvatarUrl: String?,
+    googleAccounts: List<com.music.hellomusic.auth.GoogleAccountSession>,
+    activeAccountId: String?,
+    activeProfileId: String?,
+    onSelectProfile: (com.music.hellomusic.auth.GoogleAccountSession, com.music.hellomusic.auth.YouTubeProfile) -> Unit,
+    onAddAccount: () -> Unit,
+    onRemoveAccount: (com.music.hellomusic.auth.GoogleAccountSession) -> Unit,
+    onOpenSettingsFromAccount: () -> Unit,
+    onDismissAccountSelector: () -> Unit,
+    onClearAccountAnchor: () -> Unit,
+    menuFromPlayer: Boolean,
+    songInfoOverlayTarget: Song?,
+    onDismissSongInfo: () -> Unit,
+    showAppLanguage: Boolean,
+    onDismissAppLanguage: () -> Unit,
+    showTranslationLanguage: Boolean,
+    onDismissTranslationLanguage: () -> Unit,
+) {
+    if (showLyricsSources) {
+        BackHandler(onBack = onDismissLyricsSources)
+        LyricsSourcesDialog(
+            hazeState = hazeState,
+            onDismiss = onDismissLyricsSources,
+        )
+    }
+
+    if (songSortMenuOpen) {
+        BackHandler(onBack = onDismissSongSort)
+        FrostedSortMenu(
+            hazeState = hazeState,
+            selected = songSort,
+            offerTrackNumber = offerTrackNumber,
+            onSelect = { option ->
+                detailBrowseId?.let { AppSettings.setDetailSongSort(it, option) }
+                onDismissSongSort()
+            },
+            onFlipDateDirection = {
+                detailBrowseId?.let { browseId ->
+                    val next = when (songSort) {
+                        SongSort.DATE_ADDED_DESC -> SongSort.DATE_ADDED_ASC
+                        SongSort.DATE_ADDED_ASC -> SongSort.DATE_ADDED_DESC
+                        else -> SongSort.DATE_ADDED_DESC
+                    }
+                    AppSettings.setDetailSongSort(browseId, next)
+                }
+            },
+            onDismiss = onDismissSongSort,
+        )
+    }
+
+    val menuFolder = detailBrowseId?.takeIf { it.isDeviceFolder() }
+    if (folderMenuOpen && menuFolder != null) {
+        BackHandler(onBack = onDismissFolderMenu)
+        val downloadsFolder = menuFolder == "local:downloads"
+        val viewType = folderViewTypeOf(menuFolder)
+        FrostedFolderMenu(
+            hazeState = hazeState,
+            sort = folderSortOf(menuFolder),
+            viewType = viewType,
+            onSort = { option ->
+                if (downloadsFolder) AppSettings.setDownloadedMusicSort(option)
+                else AppSettings.setLocalMusicSort(option)
+                onDismissFolderMenu()
+            },
+            onToggleViewType = {
+                val next = if (viewType == LibraryViewType.GRID) LibraryViewType.LIST else LibraryViewType.GRID
+                if (downloadsFolder) AppSettings.setDownloadedMusicViewType(next)
+                else AppSettings.setLocalMusicViewType(next)
+                onDismissFolderMenu()
+            },
+            onDismiss = onDismissFolderMenu,
+        )
+    }
+
+    AccountProfileSelector(
+        visible = showAccountSelector,
+        anchor = accountMenuAnchor,
+        activeAvatarUrl = accountAvatarUrl,
+        accounts = googleAccounts,
+        activeAccountId = activeAccountId,
+        activeProfileId = activeProfileId,
+        backdrop = pageBackdrop,
+        hazeState = hazeState,
+        onSelect = onSelectProfile,
+        onAddAccount = onAddAccount,
+        onRemoveAccount = onRemoveAccount,
+        onOpenSettings = onOpenSettingsFromAccount,
+        onDismiss = onDismissAccountSelector,
+    )
+    LaunchedEffect(showAccountSelector) {
+        if (!showAccountSelector) onClearAccountAnchor()
+    }
+
+    if (!menuFromPlayer) {
+        songInfoOverlayTarget?.let { infoSong ->
+            SongInfoOverlay(
+                song = infoSong,
+                backdrop = pageBackdrop,
+                hazeState = hazeState,
+                onDismiss = onDismissSongInfo,
+            )
+        }
+    }
+
+    if (showAppLanguage) {
+        BackHandler(onBack = onDismissAppLanguage)
+        AppLanguageDialog(
+            hazeState = hazeState,
+            onDismiss = onDismissAppLanguage,
+        )
+    }
+
+    if (showTranslationLanguage) {
+        BackHandler(onBack = onDismissTranslationLanguage)
+        TranslationLanguageDialog(
+            hazeState = hazeState,
+            onDismiss = onDismissTranslationLanguage,
+        )
+    }
+}
+
 /**
  * The track-list sort menu, styled after the account switcher: a full-screen
  * scrim to catch the dismissal tap, and the options on a frosted panel that
@@ -6639,7 +6680,7 @@ private const val PLAYER_SCRIM_ALPHA = 0.32f
 private fun Isolated(content: @Composable () -> Unit) = content()
 
 /** Longer than the ⋯ menu's exit, so its panel keeps its frost on the way out. */
-private const val SNAPSHOT_RELEASE_DELAY_MS = 400L
+private const val SNAPSHOT_RELEASE_DELAY_MS = 500L
 
 /**
  * The player sheet's shape: square, as [RectangleShape] was, but reaching a

@@ -482,6 +482,9 @@ function automixHandoff() {
   active = 1 - active;
   usePlayer.setState((s) => ({ queue: plan.queue, index: plan.index, deck: s.deck + 1, status: 'playing' }));
   applyTrack(loaded.track, entry.track);
+  if (decks[active]?.audio.paused) {
+    void decks[active]!.audio.play().catch(() => {});
+  }
   afterTrackStarted();
   intent();
 }

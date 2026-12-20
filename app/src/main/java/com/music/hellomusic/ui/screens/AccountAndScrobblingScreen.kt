@@ -21,6 +21,7 @@ import androidx.compose.material.icons.rounded.SwitchAccount
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.MaterialTheme
 import com.music.hellomusic.ui.components.IosSwitch
+import com.music.hellomusic.ui.components.menuAnchor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -88,6 +89,7 @@ fun AccountAndScrobblingScreen(
                 onSignIn = onSignIn,
                 onClick = onSwitchChannel,
                 grouped = true,
+                modifier = if (signedIn) Modifier.menuAnchor() else Modifier,
             )
             if (signedIn) {
                 FullWidthDivider()
@@ -96,6 +98,7 @@ fun AccountAndScrobblingScreen(
                     title = stringResource(R.string.listen_as),
                     subtitle = channelName ?: stringResource(R.string.default_youtube_profile),
                     onClick = onSwitchChannel,
+                    modifier = Modifier.menuAnchor(),
                 )
                 // With the account because it is a claim about the account: only a
                 // signed-in Premium session is offered the higher Opus rung.

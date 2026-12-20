@@ -218,6 +218,7 @@ internal fun ShareAction(
      * for a sheet drawn on the player's dark frost rather than on the theme.
      */
     plainFill: Color? = null,
+    plainForeground: Color = Color.White,
     /**
      * Working on it — a video being made and written out: a spinner and
      * [busyLabel] in place of the icon and label, until [saved] or back.
@@ -234,7 +235,7 @@ internal fun ShareAction(
     }
     val foreground = when {
         accent -> MaterialTheme.colorScheme.onPrimary
-        plainFill != null -> Color.White
+        plainFill != null -> plainForeground
         else -> MaterialTheme.colorScheme.onSurface
     }
     Row(

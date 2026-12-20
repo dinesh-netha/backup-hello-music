@@ -1,20 +1,49 @@
 package com.music.hellomusic.auth
 
+import android.accounts.AccountManager
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.webkit.CookieManager
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import com.music.hellomusic.R
 import com.music.hellomusic.data.DebugLog as Log
+import com.music.hellomusic.data.backup.DriveAuth
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -54,10 +83,177 @@ private const val TAG = "HelloMusic"
  * Either way what is read is the page's own `ytcfg`, not a guess made later
  * from a server-side fetch. The credential itself never passes through app code.
  */
+@Composable
+fun YtMusicSignInOverlay(
+    mode: WebSessionMode,
+    initialCookie: String?,
+    onClose: () -> Unit,
+    onCaptured: (CapturedSession, (Boolean) -> Unit) -> Unit,
+) {
+    BackHandler(onBack = onClose)
+    val loginContext = LocalContext.current
+    val loginScope = rememberCoroutineScope()
+    var captureRequest by remember(mode) { mutableIntStateOf(0) }
+    var captureFailed by remember(mode) { mutableStateOf(false) }
+    var pageReady by remember(mode) { mutableStateOf(false) }
+    var confirmingProfile by remember(mode) { mutableStateOf(false) }
+    var fastAuthUrl by remember(mode) { mutableStateOf<String?>(null) }
+    var fastAuthResolved by remember(mode) {
+        mutableStateOf(mode != WebSessionMode.SIGN_IN || !DriveAuth.available(loginContext))
+    }
+    var pendingDeviceEmail by remember(mode) { mutableStateOf<String?>(null) }
+
+    val resolveDeviceEmail: (String) -> Unit = { email ->
+        loginScope.launch {
+            when (val outcome = DeviceGoogleAuth.obtainYouTubeWebLoginUrl(loginContext, email)) {
+                is DeviceGoogleAuth.Outcome.LoginUrl -> {
+                    fastAuthUrl = outcome.url
+                    fastAuthResolved = true
+                }
+                else -> {
+                    fastAuthUrl = null
+                    fastAuthResolved = true
+                }
+            }
+        }
+    }
+
+    val consentLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val email = pendingDeviceEmail
+        if (result.resultCode == Activity.RESULT_OK && email != null) {
+            resolveDeviceEmail(email)
+        } else {
+            fastAuthUrl = null
+            fastAuthResolved = true
+        }
+    }
+
+    val resolveWithConsent: (String) -> Unit = { email ->
+        pendingDeviceEmail = email
+        loginScope.launch {
+            when (val outcome = DeviceGoogleAuth.obtainYouTubeWebLoginUrl(loginContext, email)) {
+                is DeviceGoogleAuth.Outcome.LoginUrl -> {
+                    fastAuthUrl = outcome.url
+                    fastAuthResolved = true
+                }
+                is DeviceGoogleAuth.Outcome.NeedsConsent -> consentLauncher.launch(outcome.intent)
+                DeviceGoogleAuth.Outcome.FallbackToWebLogin -> {
+                    fastAuthUrl = null
+                    fastAuthResolved = true
+                }
+            }
+        }
+    }
+
+    val accountPickerLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val email = result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)
+        if (result.resultCode == Activity.RESULT_OK && !email.isNullOrBlank()) {
+            resolveWithConsent(email)
+        } else {
+            fastAuthUrl = null
+            fastAuthResolved = true
+        }
+    }
+
+    LaunchedEffect(mode) {
+        if (mode == WebSessionMode.SIGN_IN && !fastAuthResolved) {
+            runCatching {
+                accountPickerLauncher.launch(DeviceGoogleAuth.chooseGoogleAccountIntent())
+            }.onFailure {
+                fastAuthUrl = null
+                fastAuthResolved = true
+            }
+        }
+    }
+
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .statusBarsPadding()
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onClose) {
+                    Icon(
+                        Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.close),
+                        tint = MaterialTheme.colorScheme.onBackground,
+                    )
+                }
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        text = when (mode) {
+                            WebSessionMode.SIGN_IN -> stringResource(R.string.sign_in_youtube_music)
+                            WebSessionMode.SWITCH_CHANNEL -> stringResource(R.string.choose_profile)
+                        },
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                    )
+                    if (pageReady) {
+                        Text(
+                            text = if (captureFailed) {
+                                stringResource(R.string.profile_unavailable)
+                            } else {
+                                stringResource(R.string.switch_profile_hint)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                        )
+                    }
+                }
+                if (pageReady) {
+                    TextButton(onClick = {
+                        captureFailed = false
+                        confirmingProfile = true
+                        captureRequest++
+                    }, enabled = !confirmingProfile) {
+                        Text(
+                            if (confirmingProfile) stringResource(R.string.checking)
+                            else stringResource(R.string.use_this_profile),
+                        )
+                    }
+                }
+            }
+            if (!fastAuthResolved) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+            } else {
+                YtMusicLoginScreen(
+                    mode = mode,
+                    initialUrl = fastAuthUrl,
+                    initialCookie = initialCookie,
+                    captureRequest = captureRequest,
+                    onPageReady = { pageReady = it },
+                    onCaptureUnavailable = {
+                        confirmingProfile = false
+                        captureFailed = true
+                    },
+                    onCaptured = { session ->
+                        onCaptured(session) { accepted ->
+                            confirmingProfile = false
+                            if (!accepted) captureFailed = true
+                        }
+                    },
+                )
+            }
+        }
+    }
+}
+
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun YtMusicLoginScreen(
     mode: WebSessionMode,
+    /** Optional pre-authenticated MergeSession URL from device Google account picker. */
+    initialUrl: String? = null,
     /** Cookie snapshot to install before opening an existing account's channel picker. */
     initialCookie: String? = null,
     onCaptured: (CapturedSession) -> Unit,
@@ -115,7 +311,12 @@ fun YtMusicLoginScreen(
                 }
 
                 webView = this
-                loadUrl(if (mode == WebSessionMode.SIGN_IN) LOGIN_URL else "$MUSIC_ORIGIN/")
+                loadUrl(
+                    when {
+                        mode == WebSessionMode.SIGN_IN -> initialUrl ?: LOGIN_URL
+                        else -> "$MUSIC_ORIGIN/"
+                    },
+                )
             }
         },
     )

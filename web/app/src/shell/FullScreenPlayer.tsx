@@ -534,7 +534,7 @@ export function FullScreenPlayer() {
           <Info size={16} />
           <span className="max-sm:hidden">Song Info</span>
         </button>
-        {canShowVideo && (
+        {!showLyrics && canShowVideo && (
           <button
             className={`${actionButton} aria-pressed:text-primary`}
             aria-label={videoRequested ? 'Show Album Art' : 'Convert to Video'}
@@ -552,7 +552,7 @@ export function FullScreenPlayer() {
             <span>{videoLoading ? 'Loading Video…' : videoRequested ? 'Show Album Art' : 'Convert to Video'}</span>
           </button>
         )}
-        {!videoRequested && videoError && videoStatus !== 'unavailable' && (
+        {!showLyrics && !videoRequested && videoError && videoStatus !== 'unavailable' && (
           <div
             className="inline-flex items-center gap-2 rounded-pill bg-black/45 px-2.5 py-1 type-[500_12px/16px] text-secondary [backdrop-filter:blur(12px)]"
             role="status"

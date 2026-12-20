@@ -19,6 +19,9 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.expandVertically
 import dev.chrisbanes.haze.HazeState
+import androidx.compose.runtime.CompositionLocalProvider
+import com.music.hellomusic.ui.components.LocalMenuAnchorId
+import com.music.hellomusic.ui.components.MenuAnchor
 import com.music.hellomusic.ui.components.liveMenuFrost
 import com.music.hellomusic.ui.components.MenuFrostDark
 import com.music.hellomusic.playback.PlaybackPosition
@@ -1113,14 +1116,18 @@ internal fun GlassDiscPair(
 ) {
     val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val autoMixHold = rememberAutoMixFrostHold()
+    val trailingAnchorId = remember { MenuAnchor.nextId() }
+    val trailingMorphed = MenuAnchor.activeId == trailingAnchorId
     Box(modifier) {
         Box(
             Modifier
                 .matchParentSize()
-                .clip(DiscPairShape)
+                .clip(if (trailingMorphed) DiscPairLeadingOnlyShape else DiscPairShape)
                 .glassFrost(hazeState, flat = reduceDynamicBlur || overlayOpen() || autoMixHold()),
         )
-        Row(verticalAlignment = Alignment.CenterVertically, content = content)
+        CompositionLocalProvider(LocalMenuAnchorId provides trailingAnchorId) {
+            Row(verticalAlignment = Alignment.CenterVertically, content = content)
+        }
     }
 }
 
@@ -1132,6 +1139,15 @@ private val DiscPairShape = GenericShape { size, _ ->
     val d = size.height
     addOval(Rect(0f, 0f, d, d))
     if (size.width >= d * 1.5f) addOval(Rect(size.width - d, 0f, size.width, d))
+}
+
+/**
+ * Keeps only the leading star disc while the trailing ⋯ disc has detached and
+ * morphed into the Liquid Glass menu; empty when ⋯ was the sole disc.
+ */
+private val DiscPairLeadingOnlyShape = GenericShape { size, _ ->
+    val d = size.height
+    if (size.width >= d * 1.5f) addOval(Rect(0f, 0f, d, d))
 }
 
 /**

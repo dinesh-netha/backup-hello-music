@@ -65,13 +65,15 @@ fun PillSegmentedControl(
     enabled: Boolean = true,
     /** Segments shown but not offered: their labels dimmed, taps ignored. */
     disabled: Set<Int> = emptySet(),
+    /** Overrides theme luminance when placed on a light-frosted surface in dark mode. */
+    lightSurface: Boolean? = null,
 ) {
     if (options.isEmpty()) return
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
     val style = MaterialTheme.typography.labelMedium
     val measurer = rememberTextMeasurer()
-    val light = MaterialTheme.colorScheme.surface.luminance() > 0.5f
+    val light = lightSurface ?: (MaterialTheme.colorScheme.surface.luminance() > 0.5f)
     val trackColor = TRACK_FILL.copy(alpha = if (light) LIGHT_TRACK_ALPHA else DARK_TRACK_ALPHA)
     val pillColor = if (light) Color.White else DARK_PILL
     val labelColor = if (light) Color.Black else Color.White

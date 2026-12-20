@@ -21,6 +21,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
@@ -216,12 +217,28 @@ fun Modifier.liquidGlass(
     shape: CornerBasedShape,
     /** Drawn over the glass in place of the theme's default tint, when set. */
     surfaceTint: Color? = null,
+): Modifier = liquidGlass(shapeProvider = { shape }, surfaceTint = surfaceTint)
+
+/**
+ * Dynamic-shape overload of [liquidGlass] so morphing containers (such as the
+ * Account section popover) share the exact same single-source-of-truth glass
+ * material, blur, lens refraction, vibrancy, highlights, and resolution scale
+ * as the floating navigation bar.
+ */
+@Composable
+fun Modifier.liquidGlass(
+    shapeProvider: () -> CornerBasedShape,
+    /** Drawn over the glass in place of the theme's default tint, when set. */
+    surfaceTint: Color? = null,
+    /** Optional per-frame state read hook so DrawBackdropNode invalidates on morph ticks. */
+    onDrawInvalidate: (() -> Unit)? = null,
 ): Modifier {
     if (!isGlassSupported()) return this
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     if (reduceDynamicBlur) {
-        return background(MaterialTheme.colorScheme.surface, shape)
-            .border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, shape)
+        val currentShape = shapeProvider()
+        return background(MaterialTheme.colorScheme.surface, currentShape)
+            .border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, currentShape)
     }
     val glassPerformance by AppSettings.glassPerformance.collectAsStateWithLifecycle()
     val backdrop = LocalAppBackdrop.current
@@ -239,9 +256,14 @@ fun Modifier.liquidGlass(
     }
     val surfaceTintColor = surfaceTint ?: themeTint.copy(alpha = SURFACE_OPACITY)
 
-    return drawBackdrop(
+    val base = if (onDrawInvalidate != null) {
+        this.then(Modifier.drawBehind { onDrawInvalidate() })
+    } else {
+        this
+    }
+    return base.drawBackdrop(
         backdrop = backdrop,
-        shape = { shape },
+        shape = shapeProvider,
         effects = {
             colorControls(saturation = 1f + 0.5f * VIBRANCY)
             blur(blurPx)

@@ -86,8 +86,9 @@ internal fun OfficialSongInfoSheet(
         hazeState = hazeState,
         title = "Song Information",
         onDismiss = onDismiss,
+        lightFrost = true,
     ) {
-        OfficialSongInfoContent(song = song)
+        OfficialSongInfoContent(song = song, lightFrost = true)
     }
 }
 
@@ -99,7 +100,11 @@ internal fun OfficialSongInfoSheet(
 fun OfficialSongInfoContent(
     song: Song,
     modifier: Modifier = Modifier,
+    lightFrost: Boolean = false,
 ) {
+    val primaryInk = if (lightFrost) Color(0xFF141416) else Color.White
+    val secondaryInk = primaryInk.copy(alpha = if (lightFrost) 0.58f else 0.55f)
+    val rowIconColor = if (lightFrost) Color(0xFF141416) else Color.White.copy(alpha = 0.88f)
     var refreshCount by remember(song.videoId) { mutableIntStateOf(0) }
     var metadata by remember(song.videoId) { mutableStateOf(SongInfoRepository.peekOfficial(song)) }
     var loading by remember(song.videoId) { mutableStateOf(metadata == null) }
@@ -145,7 +150,7 @@ fun OfficialSongInfoContent(
             Column(Modifier.weight(1f)) {
                 Text(
                     text = displayTitle,
-                    color = Color.White,
+                    color = primaryInk,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 2,
@@ -160,8 +165,16 @@ fun OfficialSongInfoContent(
                         Row(
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .background(Color(0xFF10B981).copy(alpha = 0.2f))
-                                .border(0.75.dp, Color(0xFF34D399).copy(alpha = 0.35f), CircleShape)
+                                .background(
+                                    if (lightFrost) Color.Black.copy(alpha = 0.06f)
+                                    else Color(0xFF10B981).copy(alpha = 0.2f),
+                                )
+                                .border(
+                                    0.75.dp,
+                                    if (lightFrost) Color.Black.copy(alpha = 0.10f)
+                                    else Color(0xFF34D399).copy(alpha = 0.35f),
+                                    CircleShape,
+                                )
                                 .padding(horizontal = 8.dp, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -169,12 +182,12 @@ fun OfficialSongInfoContent(
                             Icon(
                                 imageVector = Icons.Rounded.Verified,
                                 contentDescription = null,
-                                tint = Color(0xFF6EE7B7),
+                                tint = if (lightFrost) Color(0xFF141416) else Color(0xFF6EE7B7),
                                 modifier = Modifier.size(12.dp),
                             )
                             Text(
                                 text = "Officially Verified",
-                                color = Color(0xFFA7F3D0),
+                                color = if (lightFrost) Color(0xFF141416) else Color(0xFFA7F3D0),
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold,
                             )
@@ -182,7 +195,7 @@ fun OfficialSongInfoContent(
                     } else if (loading) {
                         Text(
                             text = "Verifying official sources…",
-                            color = Color.White.copy(alpha = 0.65f),
+                            color = secondaryInk,
                             fontSize = 11.5.sp,
                         )
                     }
@@ -193,13 +206,13 @@ fun OfficialSongInfoContent(
                 modifier = Modifier
                     .size(34.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.1f))
+                    .background(if (lightFrost) Color.Black.copy(alpha = 0.06f) else Color.White.copy(alpha = 0.1f))
                     .clickable(enabled = !loading) { refreshCount++ },
                 contentAlignment = Alignment.Center,
             ) {
                 if (loading) {
                     CircularProgressIndicator(
-                        color = Color.White.copy(alpha = 0.85f),
+                        color = rowIconColor,
                         strokeWidth = 2.dp,
                         modifier = Modifier.size(15.dp),
                     )
@@ -207,7 +220,7 @@ fun OfficialSongInfoContent(
                     Icon(
                         imageVector = Icons.Rounded.Refresh,
                         contentDescription = "Refresh song information",
-                        tint = Color.White.copy(alpha = 0.85f),
+                        tint = rowIconColor,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -215,13 +228,14 @@ fun OfficialSongInfoContent(
         }
 
         // Section 1: SONG INFORMATION
-        InfoSectionHeader("SONG INFORMATION")
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        InfoSectionHeader("SONG INFORMATION", lightFrost = lightFrost)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             OttMetaRow(
                 icon = Icons.Rounded.MusicNote,
                 label = "Song",
                 value = displayTitle,
                 loading = false,
+                lightFrost = lightFrost,
             )
             OttMetaRow(
                 icon = Icons.Rounded.CalendarMonth,
@@ -229,135 +243,137 @@ fun OfficialSongInfoContent(
                 value = info?.formattedReleaseDate,
                 fallback = OFFICIAL_RELEASE_DATE_UNAVAILABLE,
                 loading = loading && info == null,
-                accentBg = Color(0xFF0EA5E9).copy(alpha = 0.18f),
-                accentTint = Color(0xFFBAE6FD),
+                lightFrost = lightFrost,
             )
             OttMetaRow(
                 icon = Icons.Rounded.Movie,
                 label = "Movie / Album",
                 value = info?.albumOrMovie ?: song.albumName,
                 loading = loading && info == null,
+                lightFrost = lightFrost,
             )
             OttMetaRow(
                 icon = Icons.Rounded.Language,
                 label = "Language",
                 value = info?.language,
                 loading = loading && info == null,
+                lightFrost = lightFrost,
             )
         }
 
-        // Section 2: ARTISTS & CREDITS (distinct visual roles so Singer / Composer / Director / Lyricist never blur)
-        InfoSectionHeader("ARTISTS & CREDITS")
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Section 2: ARTISTS & CREDITS
+        InfoSectionHeader("ARTISTS & CREDITS", lightFrost = lightFrost)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             OttMetaRow(
                 icon = Icons.Rounded.Mic,
                 label = "Singers / Vocalists",
                 value = info?.singers?.takeIf { it.isNotEmpty() }?.joinToString(", "),
                 loading = loading && info == null,
-                accentBg = Color(0xFFF43F5E).copy(alpha = 0.20f),
-                accentTint = Color(0xFFFECDD3),
+                lightFrost = lightFrost,
             )
             OttMetaRow(
                 icon = Icons.Rounded.MusicNote,
                 label = "Music Composer",
                 value = info?.composers?.takeIf { it.isNotEmpty() }?.joinToString(", "),
                 loading = loading && info == null,
-                accentBg = Color(0xFF8B5CF6).copy(alpha = 0.22f),
-                accentTint = Color(0xFFDDD6FE),
+                lightFrost = lightFrost,
             )
             OttMetaRow(
                 icon = Icons.Rounded.Star,
                 label = "Music Director",
                 value = info?.musicDirectors?.takeIf { it.isNotEmpty() }?.joinToString(", "),
                 loading = loading && info == null,
-                accentBg = Color(0xFFF59E0B).copy(alpha = 0.20f),
-                accentTint = Color(0xFFFDE68A),
+                lightFrost = lightFrost,
             )
             OttMetaRow(
                 icon = Icons.Rounded.Create,
                 label = "Lyricist",
                 value = info?.lyricists?.takeIf { it.isNotEmpty() }?.joinToString(", "),
                 loading = loading && info == null,
-                accentBg = Color(0xFF10B981).copy(alpha = 0.20f),
-                accentTint = Color(0xFFA7F3D0),
+                lightFrost = lightFrost,
             )
             OttMetaRow(
                 icon = Icons.Rounded.Tune,
                 label = "Music Producer",
                 value = info?.musicProducers?.takeIf { it.isNotEmpty() }?.joinToString(", "),
                 loading = loading && info == null,
-                accentBg = Color(0xFF06B6D4).copy(alpha = 0.18f),
-                accentTint = Color(0xFFA5F3FC),
+                lightFrost = lightFrost,
             )
             OttMetaRow(
                 icon = Icons.Rounded.Groups,
                 label = "Featuring Artists",
                 value = info?.featuringArtists?.takeIf { it.isNotEmpty() }?.joinToString(", "),
                 loading = loading && info == null,
+                lightFrost = lightFrost,
             )
         }
 
         // Section 3: ADDITIONAL DETAILS
-        InfoSectionHeader("ADDITIONAL DETAILS")
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        InfoSectionHeader("ADDITIONAL DETAILS", lightFrost = lightFrost)
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             OttMetaRow(
                 icon = Icons.Rounded.Business,
                 label = "Record Label",
                 value = info?.recordLabel,
                 loading = loading && info == null,
+                lightFrost = lightFrost,
             )
             OttMetaRow(
                 icon = Icons.Rounded.Movie,
                 label = "Production House",
                 value = info?.productionHouse,
                 loading = loading && info == null,
+                lightFrost = lightFrost,
             )
             OttMetaRow(
                 icon = Icons.Rounded.Style,
                 label = "Genre",
                 value = info?.genre,
                 loading = loading && info == null,
+                lightFrost = lightFrost,
             )
             OttMetaRow(
                 icon = Icons.Rounded.Schedule,
                 label = "Duration",
                 value = info?.formattedDuration ?: song.durationText?.takeIf(String::isNotBlank),
                 loading = loading && info == null,
+                lightFrost = lightFrost,
             )
         }
 
-        // Section 4: EXPANDABLE FULL CREDITS & VERIFIED SOURCES
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(16.dp))
-                .background(Color.White.copy(alpha = 0.055f))
-                .border(0.75.dp, Color.White.copy(alpha = 0.12f), RoundedCornerShape(16.dp)),
-        ) {
+        // Section 4: EXPANDABLE FULL CREDITS & VERIFIED SOURCES (flat on glass, no outer rectangle)
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp)
+                    .height(1.dp)
+                    .background(if (lightFrost) Color.Black.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.10f)),
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { fullCreditsExpanded = !fullCreditsExpanded }
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = 4.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Memory,
                     contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.8f),
-                    modifier = Modifier.size(16.dp),
+                    tint = rowIconColor,
+                    modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.width(8.dp))
+                Spacer(Modifier.width(12.dp))
                 Text(
                     text = "Full Credits",
-                    color = Color.White,
+                    color = primaryInk,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
                 )
                 Text(
                     text = "$sourceCount ${if (sourceCount == 1) "source" else "sources"}",
-                    color = Color.White.copy(alpha = 0.55f),
+                    color = secondaryInk,
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Medium,
                 )
@@ -365,7 +381,7 @@ fun OfficialSongInfoContent(
                 Icon(
                     imageVector = if (fullCreditsExpanded) Icons.Rounded.KeyboardArrowUp else Icons.Rounded.KeyboardArrowDown,
                     contentDescription = null,
-                    tint = Color.White.copy(alpha = 0.7f),
+                    tint = rowIconColor,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -378,26 +394,29 @@ fun OfficialSongInfoContent(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .padding(bottom = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     OttMetaRow(
                         icon = Icons.Rounded.Memory,
                         label = "Arranger / Programmer",
                         value = info?.arrangersProgrammers?.takeIf { it.isNotEmpty() }?.joinToString(", "),
                         loading = loading && info == null,
+                        lightFrost = lightFrost,
                     )
                     OttMetaRow(
                         icon = Icons.Rounded.Style,
                         label = "Release Version",
                         value = info?.releaseVersion ?: "Original",
                         loading = false,
+                        lightFrost = lightFrost,
                     )
                     OttMetaRow(
                         icon = Icons.Rounded.Verified,
                         label = "ISRC",
                         value = info?.isrc,
                         loading = loading && info == null,
+                        lightFrost = lightFrost,
                     )
                     if (info != null && (!info.views.isNullOrBlank() || !info.likes.isNullOrBlank())) {
                         val stats = listOfNotNull(
@@ -411,6 +430,7 @@ fun OfficialSongInfoContent(
                                 label = "Track Stats",
                                 value = stats,
                                 loading = false,
+                                lightFrost = lightFrost,
                             )
                         }
                     }
@@ -418,14 +438,12 @@ fun OfficialSongInfoContent(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(Color.Black.copy(alpha = 0.28f))
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .padding(horizontal = 4.dp, vertical = 6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
                             text = "OFFICIAL VERIFICATION SOURCES",
-                            color = Color.White.copy(alpha = 0.55f),
+                            color = secondaryInk,
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.8.sp,
@@ -435,7 +453,7 @@ fun OfficialSongInfoContent(
                             sources.forEach { src ->
                                 Text(
                                     text = "• ${src.name}",
-                                    color = Color.White.copy(alpha = 0.84f),
+                                    color = primaryInk.copy(alpha = 0.84f),
                                     fontSize = 12.sp,
                                     lineHeight = 16.sp,
                                 )
@@ -447,7 +465,7 @@ fun OfficialSongInfoContent(
                                 } else {
                                     "No external official catalog sources verified yet."
                                 },
-                                color = Color.White.copy(alpha = 0.5f),
+                                color = secondaryInk,
                                 fontSize = 12.sp,
                                 fontStyle = FontStyle.Italic,
                             )
@@ -460,10 +478,10 @@ fun OfficialSongInfoContent(
 }
 
 @Composable
-private fun InfoSectionHeader(title: String) {
+private fun InfoSectionHeader(title: String, lightFrost: Boolean = false) {
     Text(
         text = title,
-        color = Color.White.copy(alpha = 0.58f),
+        color = if (lightFrost) Color(0xFF141416).copy(alpha = 0.56f) else Color.White.copy(alpha = 0.58f),
         fontSize = 11.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = 1.1.sp,
@@ -478,37 +496,35 @@ private fun OttMetaRow(
     value: String?,
     loading: Boolean,
     fallback: String = OFFICIAL_CREDIT_UNAVAILABLE,
-    accentBg: Color = Color.White.copy(alpha = 0.10f),
-    accentTint: Color = Color.White.copy(alpha = 0.82f),
+    lightFrost: Boolean = false,
 ) {
+    val primaryInk = if (lightFrost) Color(0xFF141416) else Color.White
+    val iconColor = if (lightFrost) Color(0xFF141416) else Color.White.copy(alpha = 0.88f)
     val available = !value.isNullOrBlank()
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(13.dp))
-            .background(Color.White.copy(alpha = 0.055f))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 4.dp, vertical = 8.dp),
         verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(
             modifier = Modifier
-                .size(28.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(accentBg),
+                .size(24.dp)
+                .padding(top = 2.dp),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = accentTint,
-                modifier = Modifier.size(15.dp),
+                tint = iconColor,
+                modifier = Modifier.size(19.dp),
             )
         }
         Column(Modifier.weight(1f)) {
             Text(
                 text = label.uppercase(),
-                color = Color.White.copy(alpha = 0.55f),
+                color = primaryInk.copy(alpha = if (lightFrost) 0.54f else 0.55f),
                 fontSize = 10.5.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 0.6.sp,
@@ -516,17 +532,21 @@ private fun OttMetaRow(
             Spacer(Modifier.height(2.dp))
             if (loading) {
                 CircularProgressIndicator(
-                    color = Color.White.copy(alpha = 0.5f),
+                    color = primaryInk.copy(alpha = 0.5f),
                     strokeWidth = 1.5.dp,
                     modifier = Modifier.size(12.dp),
                 )
             } else {
                 Text(
                     text = if (available) value else fallback,
-                    color = if (available) Color.White.copy(alpha = 0.95f) else Color.White.copy(alpha = 0.45f),
+                    color = if (available) {
+                        primaryInk.copy(alpha = 0.95f)
+                    } else {
+                        primaryInk.copy(alpha = if (lightFrost) 0.44f else 0.45f)
+                    },
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 13.5.sp,
-                        lineHeight = 18.sp,
+                        fontSize = 14.sp,
+                        lineHeight = 19.sp,
                         fontWeight = if (available) FontWeight.Medium else FontWeight.Normal,
                         fontStyle = if (available) FontStyle.Normal else FontStyle.Italic,
                     ),

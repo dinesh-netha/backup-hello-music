@@ -190,7 +190,9 @@ fun SongActionsMenu(
 ) {
     var showingSongInfo by remember(song.videoId) { mutableStateOf(false) }
     var pickingSleepTimer by remember { mutableStateOf(false) }
-    // A menu has no pages to swap, so Song Info opens as a dialog.
+    var pickingCrossfade by remember { mutableStateOf(false) }
+    val openSongInfoOverlay = LocalSongInfoOpener.current
+    // Fallback dialog when no in-window backdrop host is provided.
     if (showingSongInfo) SongInfoDialog(song) { showingSongInfo = false }
     // Neutral rather than the sleeve's colours: the panel floats over the page
     // or the player, and an accent pitched against the artwork's tint is not
@@ -240,51 +242,45 @@ fun SongActionsMenu(
             }
         }
 
-        // Leads the list whenever it's available: which recording is playing
-        // is the one question that has to be answered before any of the rows
-        // below mean anything — there is no point rating, queueing or
-        // downloading the wrong version of a song.
-        //
-        // The two are never both present — one is offered for a track playing
-        // a substituted copy, the other for a track held on YouTube's own —
-        // and between them they are the whole of the choice, which is why they
-        // sit in the same group.
-        if (onRollbackToOriginal != null || onUpgradeQuality != null || onToggleAudioVersion != null) {
-            if (startsGroup()) IosMenuSeparator()
-            (onRollbackToOriginal ?: onUpgradeQuality)?.let {
-                ActionRow(
-                    icon = if (onRollbackToOriginal != null) SfIcons.Revert else SfIcons.Upgrade,
-                    label = stringResource(
-                        if (onRollbackToOriginal != null) {
-                            R.string.revert_to_original
-                        } else {
-                            R.string.upgrade_quality
-                        },
-                    ),
-                    accent = palette.accent,
-                    enabled = onRollbackToOriginal != null || !upgradeQualityInProgress,
-                    onClick = it,
-                )
-            }
-            // Which recording, not which quality — a different question from
-            // the row above, so it sits right under it rather than merged
-            // into it.
-            onToggleAudioVersion?.let {
-                ActionRow(
-                    icon = if (isAudioVersion) SfIcons.Video else SfIcons.MusicNote,
-                    label = stringResource(
-                        when {
-                            audioVersionMissing && isAudioVersion -> R.string.no_video_version
-                            audioVersionMissing -> R.string.no_audio_version
-                            isAudioVersion -> R.string.convert_to_video
-                            else -> R.string.convert_to_audio
-                        },
-                    ),
-                    accent = palette.accent,
-                    enabled = !audioVersionMissing,
-                    onClick = it,
-                )
-            }
+        // Crossfade mode (Automix, 3 sec, 6 sec, 9 sec) + version/audio cut controls
+        if (startsGroup()) IosMenuSeparator()
+        val crossfadeSeconds by AppSettings.crossfadeSeconds.collectAsStateWithLifecycle()
+        val smartFadeEnabled by AppSettings.smartFadeEnabled.collectAsStateWithLifecycle()
+        val crossfadeValue = when {
+            smartFadeEnabled -> stringResource(R.string.automix)
+            crossfadeSeconds > 0 -> "$crossfadeSeconds sec"
+            else -> stringResource(R.string.off)
+        }
+        ActionRow(
+            icon = SfIcons.Sliders,
+            label = stringResource(R.string.crossfade),
+            value = crossfadeValue,
+            accent = palette.accent,
+            onClick = { pickingCrossfade = true },
+        )
+        onRollbackToOriginal?.let {
+            ActionRow(
+                icon = SfIcons.Revert,
+                label = stringResource(R.string.revert_to_original),
+                accent = palette.accent,
+                onClick = it,
+            )
+        }
+        onToggleAudioVersion?.let {
+            ActionRow(
+                icon = if (isAudioVersion) SfIcons.Video else SfIcons.MusicNote,
+                label = stringResource(
+                    when {
+                        audioVersionMissing && isAudioVersion -> R.string.no_video_version
+                        audioVersionMissing -> R.string.no_audio_version
+                        isAudioVersion -> R.string.convert_to_video
+                        else -> R.string.convert_to_audio
+                    },
+                ),
+                accent = palette.accent,
+                enabled = !audioVersionMissing,
+                onClick = it,
+            )
         }
 
         // The account's rows, or for a local file or download the offline
@@ -381,7 +377,11 @@ fun SongActionsMenu(
             ) { onOpenArtist(id) }
         }
         ActionRow(SfIcons.Info, stringResource(R.string.song_info), accent = palette.accent) {
-            showingSongInfo = true
+            if (openSongInfoOverlay != null) {
+                openSongInfoOverlay(song)
+            } else {
+                showingSongInfo = true
+            }
         }
 
         // The player's own: about the track playing right now rather than
@@ -426,12 +426,12 @@ fun SongActionsMenu(
 
     CompositionLocalProvider(LocalActionRowStyle provides ActionRowStyle.Menu) {
         Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState())) {
-            // The player's menu has the sleep timer, and swaps its rows for
-            // the picker in place.
-            if (pickingSleepTimer) {
-                SleepTimerPicker(palette = palette, onBack = { pickingSleepTimer = false })
-            } else {
-                rows()
+            // The player's menu swaps its rows for the sleep timer or crossfade
+            // picker in place.
+            when {
+                pickingSleepTimer -> SleepTimerPicker(palette = palette, onBack = { pickingSleepTimer = false })
+                pickingCrossfade -> CrossfadePicker(palette = palette, onBack = { pickingCrossfade = false })
+                else -> rows()
             }
         }
     }
@@ -684,6 +684,59 @@ private fun SleepTimerPicker(palette: ArtworkPalette, onBack: () -> Unit) {
                 SleepTimer.cancel()
                 onBack()
             }
+        }
+    }
+}
+
+@Composable
+private fun CrossfadePicker(
+    palette: ArtworkPalette,
+    onBack: () -> Unit,
+) {
+    val crossfadeSeconds by AppSettings.crossfadeSeconds.collectAsStateWithLifecycle()
+    val smartFadeEnabled by AppSettings.smartFadeEnabled.collectAsStateWithLifecycle()
+    val currentLabel = when {
+        smartFadeEnabled -> stringResource(R.string.automix)
+        crossfadeSeconds > 0 -> "$crossfadeSeconds sec"
+        else -> stringResource(R.string.off)
+    }
+
+    Column(Modifier.fillMaxWidth()) {
+        SleepTimerHeader(
+            title = stringResource(R.string.crossfade),
+            subtitle = currentLabel,
+            onBack = onBack,
+        )
+        HorizontalDivider(thickness = 0.5.dp, color = palette.divider)
+
+        SleepOption(
+            label = stringResource(R.string.automix),
+            selected = smartFadeEnabled,
+            accent = palette.accent,
+        ) {
+            AppSettings.setSmartFadeEnabled(true)
+            onBack()
+        }
+        listOf(3, 6, 9).forEach { seconds ->
+            SleepOption(
+                label = "$seconds sec",
+                selected = !smartFadeEnabled && crossfadeSeconds == seconds,
+                accent = palette.accent,
+            ) {
+                AppSettings.setSmartFadeEnabled(false)
+                AppSettings.setCrossfadeSeconds(seconds)
+                onBack()
+            }
+        }
+        HorizontalDivider(thickness = 0.5.dp, color = palette.divider)
+        SleepOption(
+            label = stringResource(R.string.off),
+            selected = !smartFadeEnabled && crossfadeSeconds == 0,
+            accent = palette.accent,
+        ) {
+            AppSettings.setSmartFadeEnabled(false)
+            AppSettings.setCrossfadeSeconds(0)
+            onBack()
         }
     }
 }

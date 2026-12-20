@@ -537,6 +537,7 @@ fun TopBarAccountButton(
     IconButton(
         onClick = onClick,
         modifier = modifier
+            .menuAnchor()
             .graphicsLayer { translationY = translation.value }
             .pointerInput(onSwipeProfile) {
                 if (onSwipeProfile == null) return@pointerInput

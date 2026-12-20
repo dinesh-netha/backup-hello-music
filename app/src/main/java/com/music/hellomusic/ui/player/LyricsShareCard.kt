@@ -73,7 +73,8 @@ internal suspend fun renderLyricsShareCard(
     showLogo: Boolean = true,
     /** No backdrop: the card alone, to lay over a video of one. */
     transparent: Boolean = false,
-): Bitmap = lyricsCardPainter(context, card, story, showLogo, transparent).render(null)
+    simple: Boolean = false,
+): Bitmap = lyricsCardPainter(context, card, story, showLogo, transparent, simple).render(null)
 
 /**
  * The card laid out once, ready to be drawn at any moment of the song.
@@ -89,13 +90,14 @@ internal suspend fun lyricsCardPainter(
     story: Boolean = false,
     showLogo: Boolean = true,
     transparent: Boolean = false,
+    simple: Boolean = false,
 ): LyricsCardPainter = withContext(Dispatchers.Default) {
     val type = Fonts(context)
     val cover = card.artworkUrl?.let { loadBitmap(context, it) }
     val layout = if (story) {
-        layoutStory(context, type, card, cover, showLogo, transparent)
+        layoutStory(context, type, card, cover, showLogo, transparent, simple)
     } else {
-        layoutCard(context, type, card, cover, showLogo, transparent)
+        layoutCard(context, type, card, cover, showLogo, transparent, simple)
     }
     LyricsCardPainter(layout, card.lines)
 }
@@ -123,6 +125,7 @@ private fun layoutCard(
     cover: Bitmap?,
     showLogo: Boolean,
     transparent: Boolean,
+    simple: Boolean = false,
 ): CardLayout {
     // ── Sizing ──────────────────────────────────────────────────────────────
     // No room is reserved for the words to sit in: they get their own height,
@@ -145,7 +148,10 @@ private fun layoutCard(
 
     val bitmap = Bitmap.createBitmap(CARD_W, cardH.roundToInt(), Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
-    if (!transparent) drawPlayerBackdrop(canvas, card.backdrop, cardH)
+    if (!transparent) {
+        if (simple) canvas.drawColor(Color.rgb(20, 20, 24))
+        else drawPlayerBackdrop(canvas, card.backdrop, cardH)
+    }
 
     // ── Header ──────────────────────────────────────────────────────────────
     // The mark alone, at the top right — the same one the Replay carries, so
@@ -195,11 +201,15 @@ private fun layoutStory(
     cover: Bitmap?,
     showLogo: Boolean,
     transparent: Boolean,
+    simple: Boolean = false,
 ): CardLayout {
     val height = MAX_CARD_H
     val bitmap = Bitmap.createBitmap(CARD_W, height.roundToInt(), Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
-    if (!transparent) drawPlayerBackdrop(canvas, card.backdrop, height)
+    if (!transparent) {
+        if (simple) canvas.drawColor(Color.rgb(20, 20, 24))
+        else drawPlayerBackdrop(canvas, card.backdrop, height)
+    }
 
     val left = (CARD_W - STORY_PANEL_W) / 2f
     val contentW = STORY_PANEL_W - STORY_PAD * 2
@@ -487,9 +497,11 @@ internal class LyricsCardPainter internal constructor(
  * The player's backdrop alone, [height] tall at the card's width: what the
  * share video sits on when it has no animated cover to play under the words.
  */
-internal fun renderLyricsShareBackdrop(card: LyricsShareRequest, height: Int): Bitmap {
+internal fun renderLyricsShareBackdrop(card: LyricsShareRequest, height: Int, simple: Boolean = false): Bitmap {
     val bitmap = Bitmap.createBitmap(CARD_W, height, Bitmap.Config.ARGB_8888)
-    drawPlayerBackdrop(Canvas(bitmap), card.backdrop, height.toFloat())
+    val canvas = Canvas(bitmap)
+    if (simple) canvas.drawColor(Color.rgb(20, 20, 24))
+    else drawPlayerBackdrop(canvas, card.backdrop, height.toFloat())
     return bitmap
 }
 

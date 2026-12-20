@@ -9,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -54,6 +55,8 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.music.hellomusic.ui.components.MenuFrostDark
+import com.music.hellomusic.ui.components.MenuFrostWhite
 import com.music.hellomusic.ui.utils.containSheetGestures
 import dev.chrisbanes.haze.HazeState
 import kotlin.math.roundToInt
@@ -108,6 +111,8 @@ fun PlayerDrawer(
      * share — asks for more so they are on screen without a scroll.
      */
     maxHeight: Dp = 560.dp,
+    /** Uses white frosted liquid glass with dark ink instead of dark charcoal. */
+    lightFrost: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
 
@@ -211,7 +216,19 @@ fun PlayerDrawer(
                 .clip(DRAWER_SHAPE)
                 // The ⋯ menu's frost, so the drawers and the menu read as one
                 // material over the player — see [playerMenuSurface].
-                .playerMenuSurface(DRAWER_SHAPE, hazeState)
+                .playerMenuSurface(
+                    shape = DRAWER_SHAPE,
+                    hazeState = hazeState,
+                    slabAlpha = if (lightFrost) 0.72f else com.music.hellomusic.ui.components.MENU_FROST_ALPHA,
+                    fill = if (lightFrost) MenuFrostWhite else MenuFrostDark,
+                )
+                .then(
+                    if (lightFrost) {
+                        Modifier.border(0.75.dp, Color.White.copy(alpha = 0.76f), DRAWER_SHAPE)
+                    } else {
+                        Modifier
+                    },
+                )
                 .clickable(
                     indication = null,
                     interactionSource = remember { MutableInteractionSource() },
@@ -237,12 +254,14 @@ fun PlayerDrawer(
         ) {
             // The grab handle every sheet here has, and the thing that says the
             // drawer can be pulled away before anybody tries it.
+            val handleColor = if (lightFrost) Color(0xFF1A1A1A).copy(alpha = 0.22f) else Color.White.copy(alpha = 0.25f)
+            val titleColor = if (lightFrost) Color(0xFF141416) else Color.White
             Box(
                 Modifier
                     .padding(bottom = 12.dp)
                     .size(width = 36.dp, height = 4.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.25f)),
+                    .background(handleColor),
             )
             Text(
                 text = title,
@@ -250,7 +269,7 @@ fun PlayerDrawer(
                     fontSize = 19.sp,
                     fontWeight = FontWeight.Bold,
                 ),
-                color = Color.White,
+                color = titleColor,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 4.dp, bottom = titleGap),

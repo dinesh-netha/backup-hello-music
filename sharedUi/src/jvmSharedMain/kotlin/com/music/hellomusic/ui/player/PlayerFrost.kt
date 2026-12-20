@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.hellomusic.ui.components.MENU_FROST_ALPHA
 import com.music.hellomusic.ui.components.MenuFrostDark
+import com.music.hellomusic.ui.components.MenuFrostWhite
 import com.music.hellomusic.ui.components.liveMenuFrost
 import dev.chrisbanes.haze.HazeState
 import kotlinx.coroutines.delay
@@ -132,16 +133,18 @@ private const val FROST_RELEASE_DELAY_MS = 400L
 fun Modifier.playerMenuSurface(
     shape: Shape,
     hazeState: HazeState?,
-    /** How much of the charcoal slab covers the frost. */
+    /** How much of the slab covers the frost. */
     slabAlpha: Float = MENU_FROST_ALPHA,
+    /** Base tint colour of the frosted slab ([MenuFrostDark] or [MenuFrostWhite]). */
+    fill: Color = MenuFrostDark,
 ): Modifier {
     val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val frost = LocalPlayerFrost.current
     return clip(shape).then(
         when {
-            reduceDynamicBlur || (frost == null && hazeState == null) -> Modifier.background(MenuFrostDark)
-            frost != null -> with(frost) { Modifier.frostPanel(shape, MenuFrostDark.copy(alpha = slabAlpha)) }
-            else -> Modifier.liveMenuFrost(hazeState!!, MenuFrostDark, slabAlpha)
+            reduceDynamicBlur || (frost == null && hazeState == null) -> Modifier.background(fill)
+            frost != null -> with(frost) { Modifier.frostPanel(shape, fill.copy(alpha = slabAlpha)) }
+            else -> Modifier.liveMenuFrost(hazeState!!, fill, slabAlpha)
         },
     )
 }
