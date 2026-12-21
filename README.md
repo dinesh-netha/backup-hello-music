@@ -37,39 +37,39 @@
     <td width="50%" valign="top">
 
 #### Playback
-- **Search, browse and play** anything available on YouTube Music.
-- **Hi-Res lossless audio** — FLAC/ALAC from a configured module source, with YouTube Music as fallback.
-- **Gapless playback with true crossfade**, adjustable 0–12s.
-- **Automix [Beta]** — DJ-style transitions with beat-matching and tempo-stretching.
-- **Offline downloads** — save tracks with embedded metadata.
-- **Local music library** integration.
-- **Background playback** via a proper foreground media session.
-- **Apple-like lyrics animation** — credit to [binimum/am-lyrics](https://github.com/binimum/am-lyrics).
+- **Full YouTube Music catalog** — discover, look up, and stream tracks effortlessly.
+- **Studio-grade lossless audio** — stream FLAC/ALAC via custom module sources with automatic YouTube Music fallback.
+- **Seamless gapless & crossfade engine** — smooth song-to-song transitions tunable between 0–12s.
+- **Automix [Beta]** — intelligent DJ-style blends powered by beat alignment and tempo matching.
+- **Save for offline listening** — download songs locally with complete embedded tags and artwork.
+- **On-device music library** — browse and play your local audio files right beside your streams.
+- **True background playback** — uninterrupted listening backed by a full foreground media session.
+- **Fluid Apple-style lyrics motion** — smooth animated lyric timing inspired by [binimum/am-lyrics](https://github.com/binimum/am-lyrics).
 
 #### Connectivity & Accounts
-- **Sign in with your Google account** for personalized content.
-- **Spotify integration** — connect your account to play your playlists and Liked Songs.
-- **Discord Rich Presence** — in-app login, live track/artist/album and progress.
-- **Scrobbling** to Last.fm and ListenBrainz.
-- **Pluggable sources** — add, edit, test and health-check module sources.
+- **Google account sign-in** — sync your personal library, recommendations, and listening history.
+- **Spotify library access** — link your account to bring in your saved playlists and Liked Songs.
+- **Discord Rich Presence** — built-in sign-in that broadcasts your current song, artist, album, and live timer.
+- **Last.fm & ListenBrainz scrobbling** — keep your play history logged across your favorite trackers.
+- **Modular audio sources** — configure, edit, test, and monitor custom source plugins in-app.
 
     </td>
     <td width="50%" valign="top">
 
 #### Experience
-- **Animated album canvas** — WebGL2 motion artwork on the now-playing screen.
-- **Word-synced lyrics** — word/syllable-level highlighting from multiple sources.
-- **Lyrics providers** — credit to [lrc.red](https://lrc.red), [BiniLyrics](https://github.com/binimum), [BetterLyrics](https://github.com/better-lyrics/better-lyrics), [LyricsPlus](https://github.com/ibratabian17/YouLyPlus), [SimpMusic](https://github.com/maxrave-dev/SimpMusic), [Unison](https://unison.boidu.dev), [Megalobiz](https://www.megalobiz.com), [KuGou](https://www.kugou.com), [LRCLIB](https://lrclib.net) and [Genius](https://genius.com).
-- **Dynamic, artwork-driven theming** — palette extracted from album art.
-- **Liquid-glass UI & Dynamic Island** — translucent glass surfaces across Android, Web, and Windows Desktop.
+- **Motion album artwork** — real-time WebGL2 animated canvases that bring the now-playing screen to life.
+- **Word-by-word synced lyrics** — crisp syllable-level highlighting pulled from multiple lyric backends.
+- **Multi-provider lyrics** — powered by [lrc.red](https://lrc.red), [BiniLyrics](https://github.com/binimum), [BetterLyrics](https://github.com/better-lyrics/better-lyrics), [LyricsPlus](https://github.com/ibratabian17/YouLyPlus), [SimpMusic](https://github.com/maxrave-dev/SimpMusic), [Unison](https://unison.boidu.dev), [Megalobiz](https://www.megalobiz.com), [KuGou](https://www.kugou.com), [LRCLIB](https://lrclib.net) and [Genius](https://genius.com).
+- **Artwork-adaptive color palette** — UI colors automatically shift to match whatever album cover is playing.
+- **Liquid Glass & Dynamic Island** — frosted, translucent glass layers crafted for Android, Web, and Windows Desktop.
 
 #### Controls & Tweaks
-- **Per-network audio quality** — separate quality ceilings for Wi-Fi and mobile data.
-- **Playback speed control** (0.5×–2.0×) and **skip silence**.
-- **Sleep timer** — fixed presets or "stop after this track".
-- **System equalizer** integration.
-- **Bit-perfect USB exclusive output** — sends lossless tracks to a USB DAC unchanged, at each track's own rate and bit depth. Thanks to [Mornye](https://github.com/mornyeapp/Mornye) for the reference.
-- **Stats for nerds** — codec, bit depth, sample rate, and more on the now-playing screen.
+- **Smart network quality limits** — set independent streaming caps for Wi-Fi and mobile data.
+- **Speed & silence controls** — adjust playback speed (0.5×–2.0×) and automatically trim dead air.
+- **Flexible sleep timer** — choose countdown presets or stop automatically once the current track ends.
+- **Built-in equalizer hook** — jump straight into your device's audio equalizer tuning.
+- **Bit-perfect USB DAC output** — route untouched lossless audio straight to external USB DACs at native sample rate and bit depth. Thanks to [Mornye](https://github.com/mornyeapp/Mornye) for the reference.
+- **Stats for nerds** — inspect live codec, bit depth, sample rate, and stream details while listening.
 
     </td>
   </tr>
@@ -115,9 +115,6 @@ We welcome contributions to Hello Music! Please review our [Code of Conduct](COD
 
 <h1><a id="credits"></a>Upstream & Open-Source Credits</h1>
 
-Hello Music is a modified fork (2026) built upon **[BitChord](https://github.com/kushagrasinghx/BitChord)** by [@kushagrasinghx](https://github.com/kushagrasinghx) and the BitChord contributors.
-
-- **Upstream Foundation:** [kushagrasinghx/BitChord](https://github.com/kushagrasinghx/BitChord) (GNU GPL v3.0)
 - **Apple-style Synced Lyrics:** [binimum/am-lyrics](https://github.com/binimum/am-lyrics)
 - **Beat-Matched Automix:** AutoMix by David Finnegan (GNU AGPL v3.0)
 - **USB Bit-Perfect Reference:** [mornyeapp/Mornye](https://github.com/mornyeapp/Mornye)

@@ -247,7 +247,7 @@ fun SongActionsMenu(
         val crossfadeSeconds by AppSettings.crossfadeSeconds.collectAsStateWithLifecycle()
         val smartFadeEnabled by AppSettings.smartFadeEnabled.collectAsStateWithLifecycle()
         val crossfadeValue = when {
-            smartFadeEnabled -> stringResource(R.string.automix)
+            smartFadeEnabled -> "Automix"
             crossfadeSeconds > 0 -> "$crossfadeSeconds sec"
             else -> stringResource(R.string.off)
         }
@@ -696,7 +696,7 @@ private fun CrossfadePicker(
     val crossfadeSeconds by AppSettings.crossfadeSeconds.collectAsStateWithLifecycle()
     val smartFadeEnabled by AppSettings.smartFadeEnabled.collectAsStateWithLifecycle()
     val currentLabel = when {
-        smartFadeEnabled -> stringResource(R.string.automix)
+        smartFadeEnabled -> "Automix"
         crossfadeSeconds > 0 -> "$crossfadeSeconds sec"
         else -> stringResource(R.string.off)
     }
@@ -710,7 +710,7 @@ private fun CrossfadePicker(
         HorizontalDivider(thickness = 0.5.dp, color = palette.divider)
 
         SleepOption(
-            label = stringResource(R.string.automix),
+            label = "Automix",
             selected = smartFadeEnabled,
             accent = palette.accent,
         ) {
