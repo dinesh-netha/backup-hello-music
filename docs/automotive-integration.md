@@ -41,7 +41,6 @@ This checkout contains Android, Android TV, Wear OS, web, desktop, and backend c
 
 The iOS target needs a CarPlay scene and supported browse templates, the shared `CPNowPlayingTemplate`, `MPNowPlayingInfoCenter` metadata and timing, and `MPRemoteCommandCenter` handlers. Configure the audio background mode and an `AVAudioSession` for playback, with interruption and route-change handling. Apple controls the template presentation and app launcher. An Apple Developer account holder must request the CarPlay audio capability and enable `com.apple.developer.carplay-audio` for the iOS App ID and provisioning profile before signed device validation. CarPlay implementation and Siri validation remain pending.
 
-[Apple CarPlay setup and signing](https://developer.apple.com/documentation/carplay/preparing-your-ios-app-for-carplay-development) · [Apple Now Playing template](https://developer.apple.com/documentation/carplay/cpnowplayingtemplate)
 
 ## Validation and distribution
 
