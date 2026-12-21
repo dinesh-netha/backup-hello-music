@@ -12,11 +12,14 @@ final class Playback: NSObject, ObservableObject, AVAudioPlayerDelegate {
     @Published private(set) var shuffled = false
     @Published private(set) var repeatMode = MPRepeatType.off
     @Published private(set) var favorites = Set(UserDefaults.standard.stringArray(forKey: "favoriteFiles") ?? [])
+
     func toggleFavorite() {
         guard let key = current?.lastPathComponent else { return }
         if favorites.contains(key) { favorites.remove(key) } else { favorites.insert(key) }
         UserDefaults.standard.set(Array(favorites), forKey: "favoriteFiles")
+        publish()
     }
+
     func toggleShuffle() {
         shuffled.toggle()
         queue = shuffled ? songs.shuffled() : songs
@@ -24,17 +27,28 @@ final class Playback: NSObject, ObservableObject, AVAudioPlayerDelegate {
             queue.removeAll { $0 == current }
             queue.insert(current, at: 0)
         }
+        publish()
     }
+
     func cycleRepeat() {
         switch repeatMode {
         case .off: repeatMode = .all
         case .all: repeatMode = .one
         default: repeatMode = .off
         }
+        publish()
     }
+
+    func seek(to time: TimeInterval) {
+        guard let player else { return }
+        player.currentTime = max(0, min(time, player.duration))
+        publish()
+    }
+
     private var player: AVAudioPlayer?
     private var metadata: [String: Any] = [:]
     private var interrupted = false
+
     var playing: Bool { player?.isPlaying == true }
     var title: String {
         metadata[MPMediaItemPropertyTitle] as? String
@@ -55,17 +69,55 @@ final class Playback: NSObject, ObservableObject, AVAudioPlayerDelegate {
     override init() {
         super.init()
         reload()
+        configureRemoteCommands()
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(interruption),
+            name: AVAudioSession.interruptionNotification,
+            object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(routeChange),
+            name: AVAudioSession.routeChangeNotification,
+            object: nil
+        )
+    }
+
+    private func configureRemoteCommands() {
         let commands = MPRemoteCommandCenter.shared()
         commands.playCommand.addTarget { [weak self] _ in self?.play() ?? .commandFailed }
         commands.pauseCommand.addTarget { [weak self] _ in self?.pause() ?? .commandFailed }
         commands.nextTrackCommand.addTarget { [weak self] _ in self?.next() ?? .commandFailed }
         commands.previousTrackCommand.addTarget { [weak self] _ in self?.previous() ?? .commandFailed }
-        NotificationCenter.default.addObserver(self, selector: #selector(interruption), name: AVAudioSession.interruptionNotification, object: nil)
-        NotificationCenter.default.addObserver(self, selector: #selector(routeChange), name: AVAudioSession.routeChangeNotification, object: nil)
+        commands.changePlaybackPositionCommand.isEnabled = true
+        commands.changePlaybackPositionCommand.addTarget { [weak self] event in
+            guard let self, let posEvent = event as? MPChangePlaybackPositionCommandEvent else {
+                return .commandFailed
+            }
+            self.seek(to: posEvent.positionTime)
+            return .success
+        }
+        commands.changeShuffleModeCommand.isEnabled = true
+        commands.changeShuffleModeCommand.addTarget { [weak self] _ in
+            self?.toggleShuffle()
+            return .success
+        }
+        commands.changeRepeatModeCommand.isEnabled = true
+        commands.changeRepeatModeCommand.addTarget { [weak self] _ in
+            self?.cycleRepeat()
+            return .success
+        }
     }
 
     func reload() {
-        songs = ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []).sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+        songs = ((try? FileManager.default.contentsOfDirectory(
+            at: folder,
+            includingPropertiesForKeys: nil,
+            options: .skipsHiddenFiles
+        )) ?? []).sorted {
+            $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending
+        }
         queue = shuffled ? queue.filter(songs.contains) + songs.filter { !queue.contains($0) }.shuffled() : songs
     }
 
@@ -80,7 +132,7 @@ final class Playback: NSObject, ObservableObject, AVAudioPlayerDelegate {
     func select(_ url: URL) throws {
         let loaded = try AVAudioPlayer(contentsOf: url)
         let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.playback)
+        try session.setCategory(.playback, mode: .default, policy: .longFormAudio, options: [])
         try session.setActive(true)
         player?.stop()
         player = loaded
@@ -112,24 +164,33 @@ final class Playback: NSObject, ObservableObject, AVAudioPlayerDelegate {
         publish()
         return .success
     }
+
     @objc func pause() -> MPRemoteCommandHandlerStatus {
         interrupted = false
         player?.pause()
         publish()
         return .success
     }
+
     @objc func next() -> MPRemoteCommandHandlerStatus { move(1) }
     @objc func previous() -> MPRemoteCommandHandlerStatus { move(-1) }
+
     private func move(_ delta: Int) -> MPRemoteCommandHandlerStatus {
         guard let current, let i = queue.firstIndex(of: current) else { return .noSuchContent }
         let target = repeatMode == .all ? (i + delta + queue.count) % queue.count : i + delta
         guard queue.indices.contains(target) else { return .noSuchContent }
         do { try select(queue[target]); return .success } catch { return .commandFailed }
     }
+
     func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
-        if flag && repeatMode == .one { player.currentTime = 0; _ = play(); return }
+        if flag && repeatMode == .one {
+            player.currentTime = 0
+            _ = play()
+            return
+        }
         if !flag || next() != .success { publish() }
     }
+
     private func publish() {
         guard let player else { return }
         var info = metadata
@@ -139,6 +200,7 @@ final class Playback: NSObject, ObservableObject, AVAudioPlayerDelegate {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
         objectWillChange.send()
     }
+
     @objc private func interruption(_ note: Notification) {
         guard let kind = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt else { return }
         if kind == AVAudioSession.InterruptionType.began.rawValue {
@@ -151,7 +213,10 @@ final class Playback: NSObject, ObservableObject, AVAudioPlayerDelegate {
             interrupted = false
         }
     }
+
     @objc private func routeChange(_ note: Notification) {
-        if note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue { _ = pause() }
+        if note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt == AVAudioSession.RouteChangeReason.oldDeviceUnavailable.rawValue {
+            _ = pause()
+        }
     }
 }

@@ -1,7 +1,6 @@
 package com.music.hellomusic.ui.screens
 
 import com.music.hellomusic.ui.icons.SfIcons
-import com.music.hellomusic.wear.WatchInstaller
 import android.content.Context
 import androidx.annotation.StringRes
 import android.content.Intent
@@ -153,6 +152,7 @@ import com.music.hellomusic.ui.components.isGlassSupported
 import com.music.hellomusic.ui.components.languageDisplayNameRes
 import com.music.hellomusic.ui.components.MessageState
 import com.music.hellomusic.ui.components.SearchField
+import com.music.hellomusic.ui.components.SingAlongVersionCard
 import com.music.hellomusic.ui.components.thumbnailBorder
 import com.music.hellomusic.ui.performance.resolvePerformanceRefreshRate
 import com.music.hellomusic.ui.performance.supportedPerformanceRefreshRates
@@ -161,7 +161,12 @@ import com.music.hellomusic.data.LocalMediaRepository
 import com.music.hellomusic.data.NerdStats
 import com.music.hellomusic.data.scrobbling.LastFM
 import com.music.hellomusic.data.listentogether.ListenTogether
+import com.music.hellomusic.data.flow.HelloDiscoveryLevel
+import com.music.hellomusic.data.flow.HelloScene
 import com.music.hellomusic.data.settings.AppSettings
+import com.music.hellomusic.data.settings.AudioListeningMode
+import com.music.hellomusic.playback.SpatialAudioMode
+import com.music.hellomusic.ui.components.LiquidGlassQualityTier
 import com.music.hellomusic.island.IslandPermission
 import com.music.hellomusic.data.settings.OutputPcmMode
 import com.music.hellomusic.data.settings.BitPerfectMode
@@ -169,7 +174,9 @@ import com.music.hellomusic.playback.AudioOutputStatus
 import com.music.hellomusic.playback.audio.bitperfect.BitPerfectOutput
 import com.music.hellomusic.data.settings.AutomixPerformanceMode
 import com.music.hellomusic.playback.smart.AutomixModels
+import com.music.hellomusic.BuildConfig
 import com.music.hellomusic.R
+import com.music.hellomusic.data.AppUpdateChecker
 import com.music.hellomusic.data.sources.DeviceCodecs
 import com.music.hellomusic.data.settings.AudioQuality
 import com.music.hellomusic.data.settings.DownloadQuality
@@ -209,7 +216,8 @@ fun SettingsScreen(
     onTranslationLanguage: () -> Unit,
     onSources: () -> Unit,
     onListenTogether: () -> Unit,
-    onWearOs: () -> Unit,
+    onDrivingMode: () -> Unit = {},
+    onCheckUpdates: () -> Unit = {},
     onSpotifyCanvasAuth: () -> Unit,
     onAppLanguage: () -> Unit,
     onEditSignatureApi: () -> Unit,
@@ -251,6 +259,7 @@ fun SettingsScreen(
     // which caches the codec-list walk for the life of the process.
     val dolbyAtmosSupported = DeviceCodecs.playsDolbyAtmos
     val spatialAudio by AppSettings.spatialAudio.collectAsStateWithLifecycle()
+    val spatialAudioMode by AppSettings.spatialAudioMode.collectAsStateWithLifecycle()
     val nerdStats by AppSettings.showNerdStats.collectAsStateWithLifecycle()
     val bestPart by AppSettings.showBestPart.collectAsStateWithLifecycle()
     val listenTogetherButton by AppSettings.showListenTogetherButton.collectAsStateWithLifecycle()
@@ -258,6 +267,10 @@ fun SettingsScreen(
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val disableBlendEffects by AppSettings.disableBlendEffects.collectAsStateWithLifecycle()
     val liquidGlass by AppSettings.liquidGlass.collectAsStateWithLifecycle()
+    val liquidGlassQualityTier by AppSettings.liquidGlassQualityTier.collectAsStateWithLifecycle()
+    val helloScene by AppSettings.helloScene.collectAsStateWithLifecycle()
+    val helloDiscoveryLevel by AppSettings.helloDiscoveryLevel.collectAsStateWithLifecycle()
+    val listeningMode by AppSettings.listeningMode.collectAsStateWithLifecycle()
     val glassPerformance by AppSettings.glassPerformance.collectAsStateWithLifecycle()
     val progressiveBlur by AppSettings.progressiveBlur.collectAsStateWithLifecycle()
     val liquidGlassSupported = isGlassSupported()
@@ -439,7 +452,6 @@ fun SettingsScreen(
     val search = SettingsSearch(if (section == null) searchQuery else "", inPage = section != null)
     val searching = section == null && searchQuery.isNotBlank()
     fun shows(category: SettingsCategory) = section == category || searching
-    val watchAvailable = remember { WatchInstaller.available(context) }
 
     // What is left after a keystroke is a different list, and the offset the
     // last one was scrolled to means nothing in it.
@@ -601,11 +613,67 @@ fun SettingsScreen(
             // when their rows answer here instead (below).
             if (!searching) {
                 SettingsCategoryList(onOpen = onOpenSection)
-                if (watchAvailable) {
-                    SettingsGroup {
-                        WearOsSettingsRow(onClick = onWearOs)
+                val updateScope = rememberCoroutineScope()
+                val availableUpdate by AppUpdateChecker.available.collectAsStateWithLifecycle()
+                var checkingUpdates by remember { mutableStateOf(false) }
+                val triggerUpdateCheck: () -> Unit = {
+                    if (!checkingUpdates) {
+                        if (!AppUpdateChecker.enabled) {
+                            Toast.makeText(
+                                context,
+                                "You're on v${BuildConfig.VERSION_NAME} (Code ${BuildConfig.VERSION_CODE})",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        } else {
+                            checkingUpdates = true
+                            updateScope.launch {
+                                AppUpdateChecker.check()
+                                checkingUpdates = false
+                                val found = AppUpdateChecker.available.value
+                                if (found != null) {
+                                    onCheckUpdates()
+                                } else {
+                                    Toast.makeText(
+                                        context,
+                                        "You're up to date (v${BuildConfig.VERSION_NAME})",
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                }
+                            }
+                        }
                     }
                 }
+                SettingsGroup {
+                    SettingsRow(
+                        icon = SfIcons.Apps,
+                        title = "App Version",
+                        subtitle = "Version ${BuildConfig.VERSION_NAME} (Code ${BuildConfig.VERSION_CODE})",
+                        value = "v${BuildConfig.VERSION_NAME}",
+                    )
+                    RowDivider()
+                    SettingsRow(
+                        icon = SfIcons.Download,
+                        title = when {
+                            checkingUpdates -> "Checking for updates…"
+                            availableUpdate != null -> "Update available: v${availableUpdate!!.version}"
+                            else -> "Check for latest updates"
+                        },
+                        subtitle = if (availableUpdate != null) {
+                            "Tap to view and install the latest upgrade"
+                        } else {
+                            "Tap to check if a newer version is ready"
+                        },
+                        onClick = triggerUpdateCheck,
+                    )
+                }
+                SingAlongVersionCard(
+                    versionName = BuildConfig.VERSION_NAME,
+                    developer = "Dinesh",
+                    availableUpdateVersion = availableUpdate?.version,
+                    checkingUpdates = checkingUpdates,
+                    onBadgeClick = triggerUpdateCheck,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
+                )
             }
         }
 
@@ -671,6 +739,45 @@ fun SettingsScreen(
             header = stringResource(R.string.playback),
             footer = stringResource(R.string.bit_perfect_bypassed_footer).takeIf { bitPerfectReady },
         ) {
+            val helloSceneTitle = stringResource(R.string.hello_scene)
+            row(helloSceneTitle, "scene", "focus", "workout", "relax", "sleep", "party", "romantic", "flow") {
+                SettingsRow(
+                    icon = SfIcons.AutoAwesome,
+                    title = helloSceneTitle,
+                    subtitle = "Adapts Hello Flow recommendations and vibe",
+                    value = helloScene.displayName,
+                    onClick = { onOpenChoice(SettingsChoiceKind.HELLO_SCENE) },
+                )
+            }
+            val helloFlowDiscoveryTitle = stringResource(R.string.hello_flow_discovery)
+            row(helloFlowDiscoveryTitle, "flow", "discovery", "familiar", "recommendations") {
+                SettingsRow(
+                    icon = SfIcons.Waves,
+                    title = helloFlowDiscoveryTitle,
+                    subtitle = "Balance familiar favorites and new songs",
+                    value = helloDiscoveryLevel.displayName,
+                    onClick = { onOpenChoice(SettingsChoiceKind.HELLO_DISCOVERY) },
+                )
+            }
+            val listeningModeTitle = stringResource(R.string.audio_listening_mode)
+            row(listeningModeTitle, "pure", "enhanced", "dsp", "bit-perfect", "audio") {
+                SettingsRow(
+                    icon = SfIcons.GraphicEq,
+                    title = listeningModeTitle,
+                    subtitle = "Pure bypasses EQ & loudness; Enhanced unlocks DSP",
+                    value = listeningMode.displayName,
+                    onClick = { onOpenChoice(SettingsChoiceKind.LISTENING_MODE) },
+                )
+            }
+            val driveViewTitle = "Standalone Drive View"
+            row(driveViewTitle, "drive", "car", "driving", "auto") {
+                SettingsRow(
+                    icon = SfIcons.Phone,
+                    title = driveViewTitle,
+                    subtitle = "Large-touch audio interface (distinct from Android Auto)",
+                    onClick = onDrivingMode,
+                )
+            }
             val outputPrecisionTitle = stringResource(R.string.output_precision)
             row(outputPrecisionTitle, "pcm", "bit depth", "sample rate", "dac") {
                 SettingsRow(
@@ -1004,6 +1111,18 @@ fun SettingsScreen(
                     )
                 }
             }
+            val spatialModeTitle = stringResource(R.string.spatial_audio_mode)
+            row(spatialModeTitle, "7.1", "surround", "binaural", "headphones", "spatial") {
+                BypassedByBitPerfect(bitPerfectReady) {
+                    SettingsRow(
+                        icon = SfIcons.SurroundSound,
+                        title = spatialModeTitle,
+                        subtitle = "7.1 Surround & Binaural Spatializer for all phones",
+                        value = spatialAudioMode.displayName,
+                        onClick = { onOpenChoice(SettingsChoiceKind.SPATIAL_MODE) },
+                    )
+                }
+            }
             // The system panel is not listed here as well. A device with a
             // Dolby or Dirac panel has something Hello Music cannot reproduce and
             // keeps its row — but one level in, at the foot of the equaliser
@@ -1146,6 +1265,58 @@ fun SettingsScreen(
                     onClick = onDynamicIsland,
                 )
             }
+            val highPerformanceModeTitle = stringResource(R.string.high_performance_mode)
+            row(highPerformanceModeTitle, "performance", "frame rate", "refresh rate", "hz", "battery", "smooth") {
+                SettingsRow(
+                    icon = SfIcons.Performance,
+                    title = highPerformanceModeTitle,
+                    subtitle = if (highPerformanceMode) {
+                        stringResource(R.string.high_performance_active, selectedPerformanceRefreshRate)
+                    } else {
+                        stringResource(R.string.high_performance_subtitle)
+                    },
+                    trailing = {
+                        IosSwitch(
+                            checked = highPerformanceMode,
+                            onCheckedChange = { enabled ->
+                                if (enabled) {
+                                    showPerformanceWarning = true
+                                } else {
+                                    AppSettings.setHighPerformanceMode(false)
+                                }
+                            },
+                        )
+                    },
+                    onClick = {
+                        if (highPerformanceMode) {
+                            AppSettings.setHighPerformanceMode(false)
+                        } else {
+                            showPerformanceWarning = true
+                        }
+                    },
+                )
+            }
+            if (highPerformanceMode) {
+                val refreshRateTitle = stringResource(R.string.refresh_rate)
+                row(refreshRateTitle, "hz", "frame rate") {
+                    SettingsRow(
+                        icon = SfIcons.FrameRate,
+                        title = refreshRateTitle,
+                    )
+                    SegmentedControl(
+                        options = supportedRefreshRates.map { "$it Hz" },
+                        selectedIndex = supportedRefreshRates.indexOf(selectedPerformanceRefreshRate),
+                        onSelect = { index ->
+                            AppSettings.setPerformanceRefreshRate(supportedRefreshRates[index])
+                        },
+                        modifier = Modifier.padding(
+                            start = TEXT_INSET,
+                            end = ROW_INSET,
+                            bottom = 14.dp,
+                        ),
+                    )
+                }
+            }
             val reduceAnimationTitle = stringResource(R.string.reduce_animation)
             row(reduceAnimationTitle, "motion") {
                 SettingsRow(
@@ -1174,6 +1345,18 @@ fun SettingsScreen(
                         )
                     },
                     onClick = { AppSettings.setReduceDynamicBlur(!reduceDynamicBlur) },
+                )
+            }
+            val liquidGlassQualityTitle = stringResource(R.string.liquid_glass_quality)
+            row(liquidGlassQualityTitle, "liquid glass", "quality", "ultra", "balanced", "power saving", "battery") {
+                SettingsRow(
+                    icon = SfIcons.BlurOn,
+                    title = liquidGlassQualityTitle,
+                    subtitle = "Adapts blur and refraction to device performance",
+                    value = liquidGlassQualityTier.name.lowercase(Locale.ROOT)
+                        .replace('_', ' ')
+                        .replaceFirstChar { it.uppercase() },
+                    onClick = { onOpenChoice(SettingsChoiceKind.LIQUID_GLASS_QUALITY) },
                 )
             }
             val disableBlendEffectsTitle = stringResource(R.string.disable_blend_effects)
@@ -1230,6 +1413,7 @@ fun SettingsScreen(
                 val progressiveBlurTitle = stringResource(R.string.progressive_blur)
                 row(progressiveBlurTitle, "blur", "status bar", "top", divided = false) {
                     SettingsSubRow(
+                        icon = SfIcons.BlurOn,
                         title = progressiveBlurTitle,
                         checked = progressiveBlur,
                         onCheckedChange = AppSettings::setProgressiveBlur,
@@ -1473,61 +1657,6 @@ fun SettingsScreen(
             }
         }
 
-        if (shows(SettingsCategory.PERFORMANCE)) SearchableSettingsGroup(search, header = stringResource(R.string.performance)) {
-            val highPerformanceModeTitle = stringResource(R.string.high_performance_mode)
-            row(highPerformanceModeTitle, "frame rate", "refresh rate", "hz", "battery", "smooth") {
-                SettingsRow(
-                    icon = SfIcons.Performance,
-                    title = highPerformanceModeTitle,
-                    subtitle = if (highPerformanceMode) {
-                        stringResource(R.string.high_performance_active, selectedPerformanceRefreshRate)
-                    } else {
-                        stringResource(R.string.high_performance_subtitle)
-                    },
-                    trailing = {
-                        IosSwitch(
-                            checked = highPerformanceMode,
-                            onCheckedChange = { enabled ->
-                                if (enabled) {
-                                    showPerformanceWarning = true
-                                } else {
-                                    AppSettings.setHighPerformanceMode(false)
-                                }
-                            },
-                        )
-                    },
-                    onClick = {
-                        if (highPerformanceMode) {
-                            AppSettings.setHighPerformanceMode(false)
-                        } else {
-                            showPerformanceWarning = true
-                        }
-                    },
-                )
-            }
-            if (highPerformanceMode) {
-                val refreshRateTitle = stringResource(R.string.refresh_rate)
-                row(refreshRateTitle, "hz", "frame rate") {
-                    SettingsRow(
-                        icon = SfIcons.FrameRate,
-                        title = refreshRateTitle,
-                    )
-                    SegmentedControl(
-                        options = supportedRefreshRates.map { "$it Hz" },
-                        selectedIndex = supportedRefreshRates.indexOf(selectedPerformanceRefreshRate),
-                        onSelect = { index ->
-                            AppSettings.setPerformanceRefreshRate(supportedRefreshRates[index])
-                        },
-                        modifier = Modifier.padding(
-                            start = TEXT_INSET,
-                            end = ROW_INSET,
-                            bottom = 14.dp,
-                        ),
-                    )
-                }
-            }
-        }
-
         if (shows(SettingsCategory.LOCAL_MUSIC)) SearchableSettingsGroup(search, header = stringResource(R.string.local_music)) {
             val localMusicFolderTitle = stringResource(R.string.local_music_folder)
             row(localMusicFolderTitle, "folder", "offline", "files") {
@@ -1632,17 +1761,6 @@ fun SettingsScreen(
                         Toast.makeText(context, context.getString(R.string.image_cache_cleared), Toast.LENGTH_SHORT).show()
                     },
                 )
-            }
-        }
-
-        // Only in a build that carries the watch app — see app/build.gradle.kts.
-        // On the main page it is listed with the categories; here it answers
-        // a search.
-        if (searching && watchAvailable) {
-            SearchableSettingsGroup(search) {
-                row(stringResource(R.string.wear_os_section), "watch", "wear os", "galaxy watch", "pixel watch", "install") {
-                    WearOsSettingsRow(onClick = onWearOs)
-                }
             }
         }
 
@@ -2786,6 +2904,7 @@ internal fun SettingsSubRow(
     title: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    icon: ImageVector? = null,
     badge: String? = null,
     subtitle: String? = null,
     enabled: Boolean = true,
@@ -2806,6 +2925,15 @@ internal fun SettingsSubRow(
             ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (icon != null) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.size(ICON_SIZE),
+            )
+            Spacer(Modifier.width(ICON_GAP))
+        }
         Column(modifier = Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -2983,7 +3111,6 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
     LANGUAGE(R.string.language),
     LOCAL_MUSIC(R.string.local_music),
     MISCELLANEOUS(R.string.miscellaneous),
-    PERFORMANCE(R.string.performance),
     PLAYBACK(R.string.playback),
     STORAGE(R.string.storage),
     ;
@@ -2996,7 +3123,6 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
             LANGUAGE -> SfIcons.Language
             LOCAL_MUSIC -> SfIcons.LibraryMusic
             MISCELLANEOUS -> SfIcons.Miscellaneous
-            PERFORMANCE -> SfIcons.Performance
             PLAYBACK -> SfIcons.PlayCircle
             STORAGE -> SfIcons.Storage
         }
@@ -3010,6 +3136,11 @@ enum class SettingsChoiceKind(@param:StringRes val title: Int) {
     AUTOMIX_PERFORMANCE(R.string.automix_performance),
     BIT_PERFECT(R.string.bit_perfect_output),
     FONT(R.string.font),
+    LIQUID_GLASS_QUALITY(R.string.liquid_glass_quality),
+    HELLO_SCENE(R.string.hello_scene),
+    HELLO_DISCOVERY(R.string.hello_flow_discovery),
+    LISTENING_MODE(R.string.audio_listening_mode),
+    SPATIAL_MODE(R.string.spatial_audio_mode),
 }
 
 /** The main page's list of categories: a glyph and a name each, sorted alphabetically, and a chevron into it. */
@@ -3143,6 +3274,110 @@ fun SettingsChoicePage(
                     footer = stringResource(R.string.font_footer),
                 ) { font ->
                     AppSettings.setAppFont(font)
+                    onChosen()
+                }
+            }
+
+            SettingsChoiceKind.LIQUID_GLASS_QUALITY -> {
+                val selected by AppSettings.liquidGlassQualityTier.collectAsStateWithLifecycle()
+                ChoiceGroup(
+                    options = LiquidGlassQualityTier.entries,
+                    selected = selected,
+                    label = {
+                        it.name.lowercase(Locale.ROOT).replace('_', ' ').replaceFirstChar { c -> c.uppercase() }
+                    },
+                    detail = {
+                        when (it) {
+                            LiquidGlassQualityTier.AUTO -> "Adapts automatically to hardware, battery saver, and thermals"
+                            LiquidGlassQualityTier.ULTRA -> "Full real-time blur, refraction, and high-refresh animations"
+                            LiquidGlassQualityTier.BALANCED -> "Optimized blur resolution for steady frame pacing"
+                            LiquidGlassQualityTier.POWER_SAVING -> "Reduced blur & idle motion to extend battery life"
+                            LiquidGlassQualityTier.LOW_END -> "Lightweight translucent surfaces with minimal GPU cost"
+                        }
+                    },
+                    footer = "Auto mode automatically scales down effects under battery saver or thermal throttling.",
+                ) { tier ->
+                    AppSettings.setLiquidGlassQualityTier(tier)
+                    onChosen()
+                }
+            }
+
+            SettingsChoiceKind.HELLO_SCENE -> {
+                val selected by AppSettings.helloScene.collectAsStateWithLifecycle()
+                ChoiceGroup(
+                    options = HelloScene.entries,
+                    selected = selected,
+                    label = { it.displayName },
+                    detail = {
+                        if (it == HelloScene.NONE) {
+                            "Standard personalized feed and AutoPlay"
+                        } else {
+                            "Targets ${it.queryKeywords.joinToString(", ")} · ${it.suggestedCrossfadeSec}s suggested crossfade"
+                        }
+                    },
+                    footer = "Hello Scenes tune discovery shelves and AutoPlay toward your current environment.",
+                ) { scene ->
+                    AppSettings.setHelloScene(scene)
+                    onChosen()
+                }
+            }
+
+            SettingsChoiceKind.HELLO_DISCOVERY -> {
+                val selected by AppSettings.helloDiscoveryLevel.collectAsStateWithLifecycle()
+                ChoiceGroup(
+                    options = HelloDiscoveryLevel.entries,
+                    selected = selected,
+                    label = { it.displayName },
+                    detail = {
+                        when (it) {
+                            HelloDiscoveryLevel.FAMILIAR -> "Prioritize favorite artists and repeated tracks"
+                            HelloDiscoveryLevel.BALANCED -> "Mix familiar songs with fresh recommendations"
+                            HelloDiscoveryLevel.DISCOVER -> "Explore unfamiliar tracks and deeper cuts"
+                        }
+                    },
+                    footer = "Controls how Hello Flow ranks AutoPlay and Home discovery tracks.",
+                ) { level ->
+                    AppSettings.setHelloDiscoveryLevel(level)
+                    onChosen()
+                }
+            }
+
+            SettingsChoiceKind.LISTENING_MODE -> {
+                val selected by AppSettings.listeningMode.collectAsStateWithLifecycle()
+                ChoiceGroup(
+                    options = AudioListeningMode.entries,
+                    selected = selected,
+                    label = { it.displayName },
+                    detail = {
+                        when (it) {
+                            AudioListeningMode.PURE -> "Bypasses EQ, loudness normalization, silence skip & speed"
+                            AudioListeningMode.ENHANCED -> "User-controlled EQ, loudness normalization, and DSP"
+                        }
+                    },
+                    footer = "Pure Audio preserves the original signal path wherever hardware and platform permit.",
+                ) { mode ->
+                    AppSettings.setListeningMode(mode)
+                    onChosen()
+                }
+            }
+
+            SettingsChoiceKind.SPATIAL_MODE -> {
+                val selected by AppSettings.spatialAudioMode.collectAsStateWithLifecycle()
+                ChoiceGroup(
+                    options = SpatialAudioMode.entries,
+                    selected = selected,
+                    label = { it.displayName },
+                    detail = {
+                        when (it) {
+                            SpatialAudioMode.OFF -> "Disable spatial processing"
+                            SpatialAudioMode.AUTO -> "7.1 Surround when supported, Binaural Headphones everywhere"
+                            SpatialAudioMode.SURROUND_7_1 -> "Wide 7.1 virtual speaker field (FL/FR/FC/LFE/SL/SR/BL/BR)"
+                            SpatialAudioMode.BINAURAL_HEADPHONES -> "Head-shadow + Haas ITD spatializer for any headphones"
+                        }
+                    },
+                    footer = "Runs in Float32 inside Hello Music's DSP pipeline so every Android phone supports it.",
+                ) { mode ->
+                    AppSettings.setSpatialAudioMode(mode)
                     onChosen()
                 }
             }

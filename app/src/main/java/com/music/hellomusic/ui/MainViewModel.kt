@@ -38,6 +38,11 @@ import com.music.hellomusic.data.lyrics.EmbeddedLyrics
 import com.music.hellomusic.data.lyrics.LyricLine
 import com.music.hellomusic.data.lyrics.LyricsRepository
 import com.music.hellomusic.data.lyrics.LyricsSource
+import com.music.hellomusic.data.flow.HelloFlowContext
+import com.music.hellomusic.data.flow.HelloFlowEngine
+import com.music.hellomusic.data.flow.HelloScene
+import com.music.hellomusic.data.flow.NaturalLanguageSearch
+import com.music.hellomusic.data.flow.TimeOfDayBucket
 import com.music.hellomusic.data.settings.AppSettings
 import com.music.hellomusic.ui.navigation.AppNavigator
 import com.music.hellomusic.data.innertube.Innertube
@@ -1869,10 +1874,23 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         homeSeenTitles.clear()
         _homeLoadingMore.value = false
         _homeRecentlyPlayedLoading.value = _signedIn.value
-        // The core feed plus one browse per supplement. Recently played is left
-        // out: it has its own skeleton at the head of the page rather than the
-        // one at the tail.
-        _homePendingShelves.value = 1 + YtMusicRepository.HOME_SUPPLEMENT_BROWSE_IDS.size
+        val preferredLanguages = AppSettings.musicLanguages.value.take(4)
+        val activeScene = AppSettings.helloScene.value
+        val flowQueries = if (preferredLanguages.isNotEmpty() || activeScene != HelloScene.NONE) {
+            HelloFlowEngine.buildDiscoveryQueries(
+                HelloFlowContext(
+                    preferredLanguages = preferredLanguages.toSet(),
+                    scene = activeScene,
+                    discoveryLevel = AppSettings.helloDiscoveryLevel.value,
+                    timeOfDay = TimeOfDayBucket.fromHour(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)),
+                ),
+                limit = 4,
+            )
+        } else {
+            emptyList()
+        }
+        // The core feed plus one browse per supplement plus Hello Flow / language shelves.
+        _homePendingShelves.value = 1 + YtMusicRepository.HOME_SUPPLEMENT_BROWSE_IDS.size + flowQueries.size
         loadTopPicks(identity, rebuild = false)
         viewModelScope.launch {
             launch {
@@ -1904,6 +1922,60 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         .onFailure {
                             if (isCurrentHomeLoad(identity, generation)) _homeRecentlyPlayedLoading.value = false
                         }
+                }
+            }
+            flowQueries.forEachIndexed { idx, query ->
+                val langLabel = preferredLanguages.getOrNull(idx)
+                val shelfTitle = when {
+                    activeScene != HelloScene.NONE && langLabel != null -> "$langLabel · ${activeScene.displayName}"
+                    activeScene != HelloScene.NONE -> "${activeScene.displayName} Flow"
+                    langLabel != null -> "$langLabel Hits"
+                    else -> "Hello Flow"
+                }
+                launch {
+                    try {
+                        YtMusicRepository.search(query, SearchFilter.SONGS)
+                            .onSuccess { results ->
+                                if (!isCurrentHomeLoad(identity, generation)) return@onSuccess
+                                val tracks = HelloFlowEngine.rankCandidates(
+                                    candidates = results.filterIsInstance<SearchResult.Track>().map { it.song },
+                                    existingIds = emptySet(),
+                                    context = HelloFlowContext(
+                                        preferredLanguages = preferredLanguages.toSet(),
+                                        scene = activeScene,
+                                        discoveryLevel = AppSettings.helloDiscoveryLevel.value,
+                                    ),
+                                    limit = 12,
+                                )
+                                if (tracks.isNotEmpty()) {
+                                    publishHomeShelves(
+                                        listOf(
+                                            HomeShelf(
+                                                title = shelfTitle,
+                                                subtitle = if (activeScene != HelloScene.NONE) {
+                                                    "Hello Scenes · ${activeScene.displayName}"
+                                                } else {
+                                                    "Picked for your language"
+                                                },
+                                                items = tracks.map { song ->
+                                                    ShelfItem(
+                                                        title = song.title,
+                                                        subtitle = song.artist,
+                                                        thumbnailUrl = song.thumbnailUrl,
+                                                        videoId = song.videoId,
+                                                        browseId = null,
+                                                        isVideo = song.isVideo,
+                                                    )
+                                                },
+                                            ),
+                                        ),
+                                        prepend = true,
+                                    )
+                                }
+                            }
+                    } finally {
+                        homeShelfRequestSettled(identity, generation)
+                    }
                 }
             }
             YtMusicRepository.HOME_SUPPLEMENT_BROWSE_IDS.forEach { browseId ->
@@ -2453,11 +2525,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _results.value = null
             return
         }
+        val parsed = NaturalLanguageSearch.parse(query)
+        val effectiveQuery = parsed.effectiveQuery
         val id = newestRequestId.incrementAndGet()
         _searchScrollReset.value += 1
         searchSession = null
         _searchLoadingMore.value = false
-        searchRequests.tryEmit(SearchRequest(query, _filter.value, id, refresh))
+        searchRequests.tryEmit(SearchRequest(effectiveQuery, _filter.value, id, refresh))
     }
 
     /**

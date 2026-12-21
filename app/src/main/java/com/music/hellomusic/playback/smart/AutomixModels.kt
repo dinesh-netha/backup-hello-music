@@ -46,8 +46,17 @@ object AutomixModels {
      * below, so new weights need a new app version, not just new assets. On
      * disk they keep the plain names.
      */
-    private const val RELEASE_URL =
-        "https://github.com/dinesh-netha/hello-music/releases/latest/download/model_"
+    /**
+     * Candidate download URLs tried in order:
+     * 1. Attached release assets (`model_<file>`) on the latest GitHub release.
+     * 2. Direct raw files from `main/app/src/main/assets/<file>` in the repo
+     *    (so downloads succeed even when a GitHub release only attaches APKs).
+     */
+    private val CANDIDATE_BASE_URLS = listOf(
+        "https://github.com/dinesh-netha/hello-music/releases/latest/download/model_",
+        "https://raw.githubusercontent.com/dinesh-netha/hello-music/main/app/src/main/assets/",
+        "https://media.githubusercontent.com/media/dinesh-netha/hello-music/main/app/src/main/assets/",
+    )
 
     val BEAT = Model(
         BeatTracker.MODEL_ASSET,
@@ -191,41 +200,59 @@ object AutomixModels {
     private fun fetch(model: Model, progress: (Long) -> Unit) {
         val target = fileFor(model) ?: return
         val part = File(target.parentFile, "${model.fileName}.part")
-        val url = RELEASE_URL + model.fileName
-        val request = Request.Builder().url(url).build()
-        Log.i(TAG, "Fetching $url")
-        Http.client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("HTTP ${response.code} for ${model.fileName}")
-            val body = response.body ?: throw IOException("Empty body for ${model.fileName}")
-            val digest = MessageDigest.getInstance("SHA-256")
-            var read = 0L
-            body.byteStream().use { input ->
-                part.outputStream().use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    var lastReport = 0L
-                    while (true) {
-                        val n = input.read(buffer)
-                        if (n < 0) break
-                        output.write(buffer, 0, n)
-                        digest.update(buffer, 0, n)
-                        read += n
-                        if (read > model.bytes) throw IOException("${model.fileName} is larger than expected")
-                        if (read - lastReport >= 256 * 1024) {
-                            lastReport = read
-                            progress(read)
+        var lastError: IOException? = null
+        var succeeded = false
+
+        for (baseUrl in CANDIDATE_BASE_URLS) {
+            val url = baseUrl + model.fileName
+            val request = Request.Builder().url(url).build()
+            Log.i(TAG, "Fetching $url")
+            try {
+                Http.client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        throw IOException("HTTP ${response.code} for ${model.fileName} at $url")
+                    }
+                    val body = response.body ?: throw IOException("Empty body for ${model.fileName}")
+                    val digest = MessageDigest.getInstance("SHA-256")
+                    var read = 0L
+                    body.byteStream().use { input ->
+                        part.outputStream().use { output ->
+                            val buffer = ByteArray(64 * 1024)
+                            var lastReport = 0L
+                            while (true) {
+                                val n = input.read(buffer)
+                                if (n < 0) break
+                                output.write(buffer, 0, n)
+                                digest.update(buffer, 0, n)
+                                read += n
+                                if (read > model.bytes) throw IOException("${model.fileName} is larger than expected")
+                                if (read - lastReport >= 256 * 1024) {
+                                    lastReport = read
+                                    progress(read)
+                                }
+                            }
                         }
                     }
+                    val hash = digest.digest().joinToString("") { "%02x".format(it) }
+                    if (read != model.bytes || hash != model.sha256) {
+                        part.delete()
+                        throw IOException("${model.fileName} failed verification ($read bytes, sha256 $hash)")
+                    }
                 }
-            }
-            val hash = digest.digest().joinToString("") { "%02x".format(it) }
-            if (read != model.bytes || hash != model.sha256) {
+                if (!part.renameTo(target)) {
+                    part.delete()
+                    throw IOException("Could not move ${model.fileName} into place")
+                }
+                succeeded = true
+                break
+            } catch (e: IOException) {
                 part.delete()
-                throw IOException("${model.fileName} failed verification ($read bytes, sha256 $hash)")
+                lastError = e
+                Log.w(TAG, "Automix mirror failed ($url): ${e.message}")
             }
         }
-        if (!part.renameTo(target)) {
-            part.delete()
-            throw IOException("Could not move ${model.fileName} into place")
+        if (!succeeded) {
+            throw lastError ?: IOException("All download mirrors failed for ${model.fileName}")
         }
         progress(model.bytes)
     }

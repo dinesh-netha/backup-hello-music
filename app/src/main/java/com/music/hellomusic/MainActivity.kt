@@ -179,7 +179,7 @@ import com.music.hellomusic.ui.screens.EqualizerPresetPage
 import com.music.hellomusic.ui.screens.DynamicIslandSettingsScreen
 import com.music.hellomusic.ui.screens.SettingsChoicePage
 import com.music.hellomusic.ui.components.SpotifyImportAlert
-import com.music.hellomusic.ui.screens.WearOsScreen
+import com.music.hellomusic.ui.screens.DrivingModeScreen
 import com.music.hellomusic.ui.screens.DriveBackupScreen
 import com.music.hellomusic.ui.screens.DriveDevicesScreen
 import com.music.hellomusic.ui.screens.DriveBackupAlerts
@@ -3266,8 +3266,6 @@ private fun HelloMusicApp(
                                 onCleared = { navigator.pop() },
                                 contentPadding = listPadding,
                             )
-                        } else if (pageRoute == AppRoute.WearOs) {
-                            WearOsScreen(contentPadding = listPadding)
                         } else if (pageRoute == AppRoute.DriveBackup) {
                             DriveBackupScreen(
                                 contentPadding = listPadding,
@@ -3281,6 +3279,16 @@ private fun HelloMusicApp(
                                 contentPadding = listPadding,
                                 onConfirmRestore = { driveAlerts.restore = it },
                                 onDone = { navigator.pop() },
+                            )
+                        } else if (pageRoute == AppRoute.DrivingMode) {
+                            DrivingModeScreen(
+                                song = player.song,
+                                isPlaying = player.isPlaying,
+                                onPlayPause = { togglePlayPause() },
+                                onPrevious = { controller?.seekToPrevious() },
+                                onNext = { controller?.seekToNextMediaItem() },
+                                onClose = { navigator.pop() },
+                                contentPadding = listPadding,
                             )
                         } else if (pageRoute == AppRoute.ListenTogether) {
                             ListenTogetherScreen(
@@ -3346,7 +3354,8 @@ private fun HelloMusicApp(
                                 onTranslationLanguage = { showTranslationLanguage = true },
                                 onSources = { navigator.push(AppRoute.Sources) },
                                 onListenTogether = { navigator.push(AppRoute.ListenTogether) },
-                                onWearOs = { navigator.push(AppRoute.WearOs) },
+                                onDrivingMode = { navigator.push(AppRoute.DrivingMode) },
+                                onCheckUpdates = { showUpdateDialog = true },
                                 onSpotifyCanvasAuth = { showSpotifyCanvasAuth = true },
                                 onAppLanguage = { showAppLanguage = true },
                                 onEditSignatureApi = { editingSignatureApi = true },
@@ -4042,7 +4051,7 @@ private fun HelloMusicApp(
                         AppRoute.AccountScrobbling -> stringResource(R.string.account_scrobbling)
                         AppRoute.Sources -> stringResource(R.string.sources)
                         AppRoute.ListenTogether -> stringResource(R.string.listen_together)
-                        AppRoute.WearOs -> stringResource(R.string.wear_os_page_title)
+                        AppRoute.DrivingMode -> "Drive View"
                         AppRoute.DriveBackup -> stringResource(R.string.drive_backup_title)
                         AppRoute.DriveDevices -> stringResource(R.string.drive_devices_title)
                         AppRoute.Equalizer -> stringResource(R.string.equalizer)
@@ -5723,7 +5732,12 @@ private fun HelloMusicApp(
                 initialName = remember {
                     ListenTogether.nickname().ifBlank { account?.name.orEmpty() }
                 },
+                initialLanguages = remember { AppSettings.musicLanguages.value },
                 onNameChosen = ListenTogether::setNickname,
+                onLanguagesChosen = { languages ->
+                    AppSettings.setMusicLanguages(languages)
+                    viewModel.loadHome()
+                },
                 onSignIn = { webSession = WebSessionMode.SIGN_IN },
                 onFinish = AppSettings::setOnboardingComplete,
             )

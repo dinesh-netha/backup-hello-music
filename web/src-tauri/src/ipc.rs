@@ -15,7 +15,9 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, oneshot};
 
 /// Timeout after which an extension connection without heartbeats is marked disconnected.
-const HEARTBEAT_WATCHDOG_MS: u64 = 28_000;
+/// Set comfortably above Chrome's background timer throttling (~60s) so minimized
+/// browsers don't flap between Connected and Disconnected.
+const HEARTBEAT_WATCHDOG_MS: u64 = 90_000;
 
 struct InnerState {
     active_client_id: u64,

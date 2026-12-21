@@ -1,6 +1,9 @@
 package com.music.hellomusic.data.settings
 
 import com.music.hellomusic.data.webdav.update
+import com.music.hellomusic.data.flow.HelloDiscoveryLevel
+import com.music.hellomusic.data.flow.HelloScene
+import com.music.hellomusic.ui.components.LiquidGlassQualityTier
 import com.music.hellomusic.ui.components.VideoThumbnails
 import android.content.Context
 import android.content.SharedPreferences
@@ -18,6 +21,7 @@ import com.music.hellomusic.data.lyrics.LyricsSource
 import com.music.hellomusic.data.sources.SourceKind
 import com.music.hellomusic.playback.AutoMixVisualFeed
 import com.music.hellomusic.playback.EqLayout
+import com.music.hellomusic.playback.SpatialAudioMode
 import com.music.hellomusic.playback.EqualizerPreset
 import com.music.hellomusic.ui.player.AutoMixArtworkPreferences
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -175,6 +179,12 @@ enum class EqualizerMode {
 
     /** Seven sliders and a preset list. */
     MANUAL,
+}
+
+/** Primary Phase 6 listening mode: Pure preserves original signal; Enhanced allows user DSP. */
+enum class AudioListeningMode(val displayName: String) {
+    PURE("Pure Audio"),
+    ENHANCED("Enhanced Audio"),
 }
 
 /** Stable persisted ordering for each on-device music library. */
@@ -428,6 +438,9 @@ object AppSettings {
      */
     val spatialAudio = MutableStateFlow(false)
 
+    /** Spatial rendering mode: Auto (7.1 / Binaural), 7.1 Surround, Binaural Headphones, or Off. */
+    val spatialAudioMode = MutableStateFlow(SpatialAudioMode.AUTO)
+
     /**
      * The app's own equaliser, master switch.
      *
@@ -501,6 +514,21 @@ object AppSettings {
      * had no onboarding, so they get it once too — they have no party name yet.
      */
     val onboardingComplete = MutableStateFlow(false)
+
+    /** Selected music languages chosen on startup (e.g. Telugu, Hindi, English, Malayalam). */
+    val musicLanguages = MutableStateFlow<Set<String>>(emptySet())
+
+    /** Active Hello Scene environment (Focus, Workout, Relax, etc.). */
+    val helloScene = MutableStateFlow(HelloScene.NONE)
+
+    /** Hello Flow discovery balance (Familiar, Balanced, Discover). */
+    val helloDiscoveryLevel = MutableStateFlow(HelloDiscoveryLevel.BALANCED)
+
+    /** Primary listening mode (Pure Audio vs Enhanced Audio). */
+    val listeningMode = MutableStateFlow(AudioListeningMode.ENHANCED)
+
+    /** Device-aware Liquid Glass quality tier. */
+    val liquidGlassQualityTier = MutableStateFlow(LiquidGlassQualityTier.AUTO)
 
     /** Requests a sustained high-refresh UI. Off keeps Android's automatic policy. */
     val highPerformanceMode = MutableStateFlow(false)
@@ -1163,6 +1191,7 @@ object AppSettings {
         directSourceStream.value = prefs.getBoolean(KEY_DIRECT_SOURCE_STREAM, false)
         youtubePremiumAudio.value = prefs.getBoolean(KEY_YOUTUBE_PREMIUM_AUDIO, false)
         spatialAudio.value = prefs.getBoolean(KEY_SPATIAL_AUDIO, false)
+        spatialAudioMode.value = enumByName(prefs.getString(KEY_SPATIAL_AUDIO_MODE, null), SpatialAudioMode.AUTO)
         equalizerEnabled.value = prefs.getBoolean(KEY_EQ_ENABLED, false)
         equalizerMode.value = runCatching {
             EqualizerMode.valueOf(prefs.getString(KEY_EQ_MODE, null) ?: EqualizerMode.DYNAMIC.name)
@@ -1187,7 +1216,19 @@ object AppSettings {
         showBestPart.value = prefs.getBoolean(KEY_BEST_PART, true)
         showListenTogetherButton.value = prefs.getBoolean(KEY_LISTEN_TOGETHER_BUTTON, false)
         reduceAnimation.value = prefs.getBoolean(KEY_REDUCE_ANIMATION, false)
-        onboardingComplete.value = prefs.getBoolean(KEY_ONBOARDING_COMPLETE, false)
+        val completedForCurrentVersion =
+            prefs.getInt(KEY_ONBOARDING_VERSION_CODE, -1) == com.music.hellomusic.BuildConfig.VERSION_CODE
+        onboardingComplete.value = completedForCurrentVersion && prefs.getBoolean(KEY_ONBOARDING_COMPLETE, false)
+        musicLanguages.value = prefs.getString(KEY_MUSIC_LANGUAGES, "")
+            .orEmpty()
+            .split(',')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+        helloScene.value = enumByName(prefs.getString(KEY_HELLO_SCENE, null), HelloScene.NONE)
+        helloDiscoveryLevel.value = enumByName(prefs.getString(KEY_HELLO_DISCOVERY_LEVEL, null), HelloDiscoveryLevel.BALANCED)
+        listeningMode.value = enumByName(prefs.getString(KEY_LISTENING_MODE, null), AudioListeningMode.ENHANCED)
+        liquidGlassQualityTier.value = enumByName(prefs.getString(KEY_LIQUID_GLASS_QUALITY, null), LiquidGlassQualityTier.AUTO)
         highPerformanceMode.value = prefs.getBoolean(KEY_HIGH_PERFORMANCE_MODE, false)
         performanceRefreshRate.value = normalizePerformanceRefreshRate(
             prefs.getInt(KEY_PERFORMANCE_REFRESH_RATE, DEFAULT_PERFORMANCE_REFRESH_RATE),
@@ -1583,6 +1624,16 @@ object AppSettings {
         prefs.edit().putBoolean(KEY_SPATIAL_AUDIO, value).apply()
     }
 
+    fun setSpatialAudioMode(mode: SpatialAudioMode) {
+        spatialAudioMode.value = mode
+        val enable = mode != SpatialAudioMode.OFF
+        spatialAudio.value = enable
+        prefs.edit()
+            .putString(KEY_SPATIAL_AUDIO_MODE, mode.name)
+            .putBoolean(KEY_SPATIAL_AUDIO, enable)
+            .apply()
+    }
+
     fun setEqualizerEnabled(value: Boolean) {
         equalizerEnabled.value = value
         prefs.edit().putBoolean(KEY_EQ_ENABLED, value).apply()
@@ -1687,7 +1738,42 @@ object AppSettings {
 
     fun setOnboardingComplete() {
         onboardingComplete.value = true
-        prefs.edit().putBoolean(KEY_ONBOARDING_COMPLETE, true).apply()
+        prefs.edit()
+            .putBoolean(KEY_ONBOARDING_COMPLETE, true)
+            .putInt(KEY_ONBOARDING_VERSION_CODE, com.music.hellomusic.BuildConfig.VERSION_CODE)
+            .apply()
+    }
+
+    fun setMusicLanguages(value: Set<String>) {
+        val cleaned = value.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        musicLanguages.value = cleaned
+        prefs.edit().putString(KEY_MUSIC_LANGUAGES, cleaned.joinToString(",")).apply()
+    }
+
+    fun setHelloScene(value: HelloScene) {
+        helloScene.value = value
+        prefs.edit().putString(KEY_HELLO_SCENE, value.name).apply()
+    }
+
+    fun setHelloDiscoveryLevel(value: HelloDiscoveryLevel) {
+        helloDiscoveryLevel.value = value
+        prefs.edit().putString(KEY_HELLO_DISCOVERY_LEVEL, value.name).apply()
+    }
+
+    fun setListeningMode(value: AudioListeningMode) {
+        listeningMode.value = value
+        prefs.edit().putString(KEY_LISTENING_MODE, value.name).apply()
+        if (value == AudioListeningMode.PURE) {
+            setEqualizerEnabled(false)
+            setLoudnessNormalization(false)
+            setSkipSilence(false)
+            setPlaybackSpeed(1.0f)
+        }
+    }
+
+    fun setLiquidGlassQualityTier(value: LiquidGlassQualityTier) {
+        liquidGlassQualityTier.value = value
+        prefs.edit().putString(KEY_LIQUID_GLASS_QUALITY, value.name).apply()
     }
 
     fun setStopOnTaskRemoved(value: Boolean) {
@@ -2713,6 +2799,11 @@ object AppSettings {
         KEY_LOCAL_MUSIC_FOLDER_URI,
         KEY_LAST_VERSION_CODE,
         KEY_ONBOARDING_COMPLETE,
+        KEY_MUSIC_LANGUAGES,
+        KEY_HELLO_SCENE,
+        KEY_HELLO_DISCOVERY_LEVEL,
+        KEY_LISTENING_MODE,
+        KEY_LIQUID_GLASS_QUALITY,
     )
 
     const val DEFAULT_CACHE_LIMIT_BYTES = 512L * 1024 * 1024
@@ -2763,6 +2854,7 @@ object AppSettings {
     private const val KEY_DIRECT_SOURCE_STREAM = "direct_source_stream"
     private const val KEY_YOUTUBE_PREMIUM_AUDIO = "youtube_premium_audio"
     private const val KEY_SPATIAL_AUDIO = "spatial_audio"
+    private const val KEY_SPATIAL_AUDIO_MODE = "spatial_audio_mode"
     private const val KEY_EQ_ENABLED = "equalizer_enabled"
     private const val KEY_EQ_MODE = "equalizer_mode"
     private const val KEY_EQ_TONE_X = "equalizer_tone_x"
@@ -2781,7 +2873,13 @@ object AppSettings {
     private const val KEY_LISTEN_TOGETHER_BUTTON = "show_listen_together_button"
     private const val KEY_CACHE_LIMIT = "audio_cache_limit_bytes"
     private const val KEY_REDUCE_ANIMATION = "reduce_animation"
-    private const val KEY_ONBOARDING_COMPLETE = "onboarding_complete"
+    private const val KEY_ONBOARDING_COMPLETE = "onboarding_complete_v2"
+    private const val KEY_ONBOARDING_VERSION_CODE = "onboarding_version_code"
+    private const val KEY_MUSIC_LANGUAGES = "music_languages"
+    private const val KEY_HELLO_SCENE = "hello_scene"
+    private const val KEY_HELLO_DISCOVERY_LEVEL = "hello_discovery_level"
+    private const val KEY_LISTENING_MODE = "audio_listening_mode"
+    private const val KEY_LIQUID_GLASS_QUALITY = "liquid_glass_quality"
     private const val KEY_HIGH_PERFORMANCE_MODE = "high_performance_mode"
     private const val KEY_PERFORMANCE_REFRESH_RATE = "performance_refresh_rate"
     private const val KEY_STOP_ON_TASK_REMOVED = "stop_on_task_removed"

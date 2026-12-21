@@ -214,7 +214,17 @@ export function startDesktopConnectionMonitor(): () => void {
         applyYtmUpdate(ytm, true);
       }),
     );
+    const onVisibility = () => {
+      if (typeof document !== 'undefined' && !document.hidden) {
+        void useDesktopConnection.getState().refreshStatus();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    unlisteners.push(() => document.removeEventListener('visibilitychange', onVisibility));
+
     const poll = window.setInterval(() => {
+      // Skip background polling while window/tab is hidden to save CPU & battery.
+      if (typeof document !== 'undefined' && document.hidden) return;
       void useDesktopConnection.getState().refreshStatus();
     }, 6000);
     unlisteners.push(() => window.clearInterval(poll));

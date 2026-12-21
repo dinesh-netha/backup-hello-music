@@ -85,7 +85,7 @@ corepack pnpm --dir web/app build
 
 ## Credits & License
 
-- **Upstream Foundation:** Forked and modified (2026) from **[kushagrasinghx/BitChord](https://github.com/kushagrasinghx/BitChord)** (Copyright © Kushagra Singh & BitChord Contributors, licensed under [GNU GPL v3.0](../LICENSE)).
+- **Upstream Foundation:** Forked and modified (2026) from **[dinesh-netha/hello music](https://github.com/dinesh-netha/hello-music music)** (Copyright © Dinesh & hello music Contributors, licensed under [GNU GPL v3.0](../LICENSE)).
 - **Lyrics Style & Synced Renderer:** [binimum/am-lyrics](https://github.com/binimum/am-lyrics) (`@uimaxbai/am-lyrics`).
 - **Beat-Matched Transitions:** Based on **AutoMix** by David Finnegan (GNU AGPL v3.0).
 - **Source Code & License:** Distributed under the [GNU General Public License v3.0](../LICENSE) with **NO WARRANTY** — full source at <https://github.com/dinesh-netha/hello-music>.

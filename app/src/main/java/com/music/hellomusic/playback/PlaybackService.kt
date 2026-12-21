@@ -163,7 +163,6 @@ import com.music.hellomusic.ui.player.prefetchAutoMixArtwork
 import com.music.hellomusic.island.IslandController
 import com.music.hellomusic.widget.MediaWidget
 import com.music.hellomusic.widget.MediaWidgetSnapshot
-import com.music.hellomusic.wear.WearBridge
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -837,17 +836,8 @@ class PlaybackService : MediaLibraryService() {
         say = { message -> Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT).show() },
     )
 
-    /**
-     * The Hello Music watch app as the speaker — the same model as Cast: the phone
-     * keeps the queue paused, the watch plays it and owns the clock. See
-     * [WearBridge.createSpeaker].
-     */
-    private val watchSpeaker by lazy {
-        WearBridge.createSpeaker(this, scope, localPlayer = { player }, onChanged = { publishWidgetState() })
-    }
-
     /** Every remote speaker, as the one the session player reports. */
-    private val speakers by lazy { Speakers(listOf(castPlayback, watchSpeaker)) }
+    private val speakers by lazy { Speakers(listOf(castPlayback)) }
 
     /**
      * Binds playback to a Listen Together party, when there is one.
@@ -1125,9 +1115,6 @@ class PlaybackService : MediaLibraryService() {
                 lastSeekAt = SystemClock.elapsedRealtime()
                 if (exoPlayer.isPlaying) pushDiscordPresence(exoPlayer)
                 updateLyricSubtitle()
-                // The watch extrapolates its progress ring from the last
-                // position it was given, the same way Discord does.
-                WearBridge.republish(this@PlaybackService, exoPlayer)
             }
         }
 
@@ -1249,7 +1236,6 @@ class PlaybackService : MediaLibraryService() {
             val previous = lastRepeatMode
             lastRepeatMode = repeatMode
             speakers.onLocalRepeatChanged(repeatMode)
-            player?.let { WearBridge.republish(this@PlaybackService, it) }
             // Repeat-one makes the "next" track this one again.
             player?.let { activeLoudness().nextMediaId = nextMediaIdOf(it) }
             // Repeat-all loops the queue as it stands; AutoPlay's tracks are the
@@ -1481,17 +1467,6 @@ class PlaybackService : MediaLibraryService() {
                     publishWidgetState()
                     (mediaSession?.player as? SessionPlayer)?.onShuffleChanged(enabled)
                 }
-        }
-        // While the watch is the speaker this process serves its audio, and a
-        // paused service drops out of the foreground after ten minutes — after
-        // which Android may freeze the process mid-stream. Held up for the
-        // length of the session instead.
-        scope.launch {
-            WearBridge.watchSession.collect { onWatch ->
-                setForegroundServiceTimeoutMs(
-                    if (onWatch) WATCH_SESSION_FOREGROUND_MS else DEFAULT_FOREGROUND_SERVICE_TIMEOUT_MS,
-                )
-            }
         }
         // Signing in or out adds or removes Like everywhere at once.
         scope.launch {
@@ -1911,8 +1886,6 @@ class PlaybackService : MediaLibraryService() {
             DsdExtractorsFactory(),
         )
             .setLoadErrorHandlingPolicy(PermanentAwareLoadErrorPolicy())
-        // The watch, when it is the speaker, reads tracks through this same chain.
-        WearBridge.attachStreams(AudioCache.playbackFactory(defaultDataSourceFactory))
 
         configuredFloatOutput = shouldEnableFloatOutput()
         val exoPlayer = buildPlayer(
@@ -3011,7 +2984,7 @@ class PlaybackService : MediaLibraryService() {
             sourceConfigs = SourceRegistry.configs.value.toList(),
             routeRevision = queueUndoRouteRevision,
             castActive = castPlayback.active,
-            watchActive = watchSpeaker.active,
+            watchActive = false,
             outputId = resolveActiveOutputDevice()?.id,
             selectedOutputId = AudioRouting.selectedId.value,
             partyCode = party.code,
@@ -7087,8 +7060,6 @@ class PlaybackService : MediaLibraryService() {
         )
         MediaWidgetSnapshot.save(this, snapshot)
         MediaWidget.refresh(this)
-        // The watch app follows the widget — same moments, same snapshot.
-        WearBridge.publish(this, snapshot, reported, playing)
     }
 
     private var foreignCachePurgeJob: Job? = null
@@ -8249,9 +8220,29 @@ class PlaybackService : MediaLibraryService() {
      * decoding a native Dolby Atmos (E-AC-3 JOC) stream.
      */
     private fun applySpatialAudioEnabled() {
-        val spatialRequested = AppSettings.spatialAudio.value ||
+        val requestedMode = AppSettings.spatialAudioMode.value
+        val spatialRequested = (AppSettings.spatialAudio.value && requestedMode != com.music.hellomusic.playback.SpatialAudioMode.OFF) ||
             (AppSettings.dolbyAtmos.value && !DeviceCodecs.playsDolbyAtmos)
         val enabled = spatialRequested && !activeTrackIsDolbyAtmos
+        val platformSpatializerActive = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S_V2) {
+            runCatching {
+                val am = getSystemService(android.media.AudioManager::class.java)
+                am?.spatializer?.let { it.isAvailable && it.isEnabled } == true
+            }.getOrDefault(false)
+        } else {
+            false
+        }
+        val effectiveMode = when (requestedMode) {
+            com.music.hellomusic.playback.SpatialAudioMode.AUTO ->
+                if (platformSpatializerActive || AppSettings.dolbyAtmos.value) {
+                    com.music.hellomusic.playback.SpatialAudioMode.SURROUND_7_1
+                } else {
+                    com.music.hellomusic.playback.SpatialAudioMode.BINAURAL_HEADPHONES
+                }
+            else -> requestedMode
+        }
+        spatialAudioProcessorA.mode = effectiveMode
+        spatialAudioProcessorB.mode = effectiveMode
         spatialAudioProcessorA.enabled = enabled
         spatialAudioProcessorB.enabled = enabled
     }
@@ -8691,8 +8682,6 @@ class PlaybackService : MediaLibraryService() {
         invalidateQueueUndo()
         queueUndoRestoreBatch = null
         queueUndoMutationSettled = null
-        WearBridge.attachStreams(null)
-        WearBridge.releaseSpeaker()
         // Let go of the receiver's player but leave its session alone: a
         // service that idles out while casting is not the listener choosing to
         // stop, and the next one picks the session up where it was.

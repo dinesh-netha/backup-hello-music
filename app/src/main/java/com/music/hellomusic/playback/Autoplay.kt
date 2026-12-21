@@ -1,7 +1,10 @@
 package com.music.hellomusic.playback
 
 import com.music.hellomusic.data.YtMusicRepository
+import com.music.hellomusic.data.flow.HelloFlowContext
+import com.music.hellomusic.data.flow.HelloFlowEngine
 import com.music.hellomusic.data.listentogether.ListenTogether
+import com.music.hellomusic.data.settings.AppSettings
 import com.music.hellomusic.data.model.SearchFilter
 import com.music.hellomusic.data.model.SearchResult
 import com.music.hellomusic.data.model.QueueTier
@@ -106,10 +109,25 @@ suspend fun loadAutoplayTracks(
     // they would only be converted again, when the station's songs are the answer.
     val videos = seedSong.isVideo && seed == seedSong.videoId && !MusicOnlyPlayback.isActive()
     val related = YtMusicRepository.radio(seed, preferVideo = videos).getOrElse { return Result.failure(it) }
-    val extra = QueueBuilder.extend(existing, related, limit, preferVideos = videos)
+    val extra = QueueBuilder.extend(existing, related, limit * 2, preferVideos = videos)
     if (extra.isEmpty()) return Result.success(emptyList())
 
-    return Result.success(extra.map {
+    val recentArtistCounts = existing.takeLast(8)
+        .groupingBy { it.artist.trim().lowercase() }
+        .eachCount()
+    val ranked = HelloFlowEngine.rankCandidates(
+        candidates = extra,
+        existingIds = existing.map { it.videoId }.toSet(),
+        context = HelloFlowContext(
+            preferredLanguages = AppSettings.musicLanguages.value,
+            recentArtistCounts = recentArtistCounts,
+            scene = AppSettings.helloScene.value,
+            discoveryLevel = AppSettings.helloDiscoveryLevel.value,
+        ),
+        limit = limit,
+    )
+
+    return Result.success(ranked.map {
         it.copy(
             radioName = seedSong.radioName,
             playbackSource = seedSong.playbackSource,

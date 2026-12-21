@@ -19,6 +19,7 @@ type EventBroadcaster = (event: BridgeEvent) => void;
 
 const HEARTBEAT_INTERVAL_MS = 10_000;
 const RECONNECT_DELAYS_MS = [1500, 3000, 6000, 12_000];
+const KEEPALIVE_ALARM_NAME = 'hellomusic-native-keepalive';
 
 let bridgeHandler: BridgeHandler | null = null;
 let broadcastToPages: EventBroadcaster = () => {};
@@ -463,14 +464,50 @@ export function initNativeDesktopBridge(options: {
   });
 
   browser.runtime.onInstalled.addListener(() => {
+    ensureKeepaliveAlarm();
     connectNativeHost();
     void refreshOpenYtmTabs();
   });
   browser.runtime.onStartup.addListener(() => {
+    ensureKeepaliveAlarm();
     connectNativeHost();
     void refreshOpenYtmTabs();
   });
 
+  // MV3 service workers suspend after ~30s of idle time; an alarm wakes it
+  // back up to re-attach Native Messaging whenever the Desktop app reopens.
+  browser.alarms?.onAlarm?.addListener((alarm) => {
+    if (alarm.name !== KEEPALIVE_ALARM_NAME) return;
+    if (!nativePort) {
+      reconnectAttempt = 0;
+      connectNativeHost();
+    } else if (!hostStatus.desktopRunning) {
+      postToNative({
+        version: NATIVE_PROTOCOL_VERSION,
+        type: 'heartbeat',
+        seq: ++seq,
+        sentAt: Date.now(),
+      });
+    }
+  });
+
+  // Also wake/reconnect immediately when the user switches tabs or focuses Chrome.
+  browser.tabs.onActivated?.addListener(() => {
+    if (!nativePort) {
+      reconnectAttempt = 0;
+      connectNativeHost();
+    }
+  });
+
+  ensureKeepaliveAlarm();
   connectNativeHost();
   void refreshOpenYtmTabs();
+}
+
+function ensureKeepaliveAlarm(): void {
+  try {
+    browser.alarms?.create?.(KEEPALIVE_ALARM_NAME, { periodInMinutes: 0.5 });
+  } catch {
+    // Ignore if alarms API is unavailable
+  }
 }

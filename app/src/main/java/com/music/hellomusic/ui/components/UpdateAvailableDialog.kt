@@ -84,14 +84,16 @@ internal val ACTION_HEIGHT = 44.dp
  */
 internal val SCRIM_COLOR = Color.Black.copy(alpha = 0.28f)
 
-// The update card is always dark glass, whatever the app's theme: it is an
-// announcement over the app, like macOS's update notice, not part of a page.
-private val CARD_TINT = Color(0xFF1C1C1E)
-private val CARD_STROKE = Color.White.copy(alpha = 0.12f)
-private val TEXT = Color.White.copy(alpha = 0.94f)
-private val TEXT_MUTED = Color.White.copy(alpha = 0.62f)
+// The update card uses milky white frosted glass, matching the app's light
+// frosted menus and sheets.
+private val CARD_TINT = Color(0xFFFFFBF9)
+private val CARD_STROKE = Color.White.copy(alpha = 0.82f)
+private val TEXT = Color(0xFF141416)
+private val TEXT_MUTED = Color(0xFF141416).copy(alpha = 0.62f)
 private val KEY = Color(0xFFFA2D48)
 private val KEY_HI = Color(0xFFFB5C74)
+private val SUBTLE_FILL = Color.Black.copy(alpha = 0.06f)
+private val SECONDARY_BORDER = Color.Black.copy(alpha = 0.10f)
 private val CARD_CORNER = 28.dp
 private val CARD_MAX_WIDTH = 380.dp
 private const val FEATURES_COLLAPSED = 3
@@ -142,7 +144,7 @@ fun UpdateAvailableDialog(
         if (visible.isIdle && !visible.currentState) pending?.let { pending = null; it() }
     }
 
-    val scrimAlpha by animateFloatAsState(if (visible.targetState) 0.55f else 0f, tween(220), label = "scrim")
+    val scrimAlpha by animateFloatAsState(if (visible.targetState) 0.34f else 0f, tween(220), label = "scrim")
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -173,7 +175,7 @@ fun UpdateAvailableDialog(
                     .clip(shape)
                     .then(
                         if (reduceDynamicBlur) {
-                            Modifier.background(CARD_TINT.copy(alpha = 0.97f))
+                            Modifier.background(CARD_TINT.copy(alpha = 0.94f))
                         } else {
                             Modifier.optimizedHazeEffect(
                                 state = hazeState,
@@ -181,11 +183,12 @@ fun UpdateAvailableDialog(
                             )
                         },
                     )
-                    // The soft key-coloured light along the top edge.
+                    // Subtle warm tint along the top edge, keeping the glass bright white.
                     .background(
                         Brush.verticalGradient(
-                            0f to KEY.copy(alpha = 0.22f),
-                            0.45f to Color.Transparent,
+                            0f to KEY.copy(alpha = 0.08f),
+                            0.35f to Color.White.copy(alpha = 0.25f),
+                            1f to Color.White.copy(alpha = 0.10f),
                         ),
                     )
                     .border(0.8.dp, CARD_STROKE, shape)
@@ -282,7 +285,7 @@ private fun Header(update: AppUpdateChecker.UpdateInfo, onClose: () -> Unit) {
             Text(
                 stringResource(if (update.mandatory) R.string.update_required_label else R.string.update_new_available),
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.W700, letterSpacing = 1.2.sp),
-                color = if (update.mandatory) Color(0xFFFF9F0A) else KEY_HI,
+                color = if (update.mandatory) Color(0xFFD97706) else KEY,
             )
             Text(
                 "v${update.version}",
@@ -295,7 +298,7 @@ private fun Header(update: AppUpdateChecker.UpdateInfo, onClose: () -> Unit) {
                 Modifier
                     .size(30.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.1f))
+                    .background(SUBTLE_FILL)
                     .clickable(onClick = onClose),
                 contentAlignment = Alignment.Center,
             ) {
@@ -368,7 +371,7 @@ private fun DownloadProgress(state: AppUpdateChecker.DownloadState) {
                 .fillMaxWidth()
                 .height(4.dp)
                 .clip(RoundedCornerShape(2.dp))
-                .background(Color.White.copy(alpha = 0.12f)),
+                .background(Color.Black.copy(alpha = 0.10f)),
         ) {
             Box(
                 Modifier
@@ -384,7 +387,7 @@ private fun DownloadProgress(state: AppUpdateChecker.DownloadState) {
         Text(
             state.message,
             style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-            color = Color(0xFFFF6B6B),
+            color = Color(0xFFD92D20),
         )
     }
 }
@@ -400,11 +403,23 @@ private fun PrimaryButton(label: String, onClick: () -> Unit) {
             .fillMaxWidth()
             .height(50.dp)
             .clip(RoundedCornerShape(25.dp))
-            .background(Brush.verticalGradient(listOf(KEY_HI, KEY)))
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color.White.copy(alpha = if (pressed) 0.92f else 0.82f),
+                        Color(0xFFF3F3F6).copy(alpha = if (pressed) 0.86f else 0.72f),
+                    ),
+                ),
+            )
+            .border(0.9.dp, Color.White.copy(alpha = 0.92f), RoundedCornerShape(25.dp))
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, fontWeight = FontWeight.W700), color = Color.White)
+        Text(
+            label,
+            style = MaterialTheme.typography.titleMedium.copy(fontSize = 16.sp, fontWeight = FontWeight.W700),
+            color = TEXT,
+        )
     }
 }
 
@@ -417,8 +432,8 @@ private fun SecondaryButton(label: String, onClick: () -> Unit) {
             .fillMaxWidth()
             .height(46.dp)
             .clip(RoundedCornerShape(23.dp))
-            .background(Color.White.copy(alpha = if (pressed) 0.16f else 0.09f))
-            .border(0.6.dp, CARD_STROKE, RoundedCornerShape(23.dp))
+            .background(Color.White.copy(alpha = if (pressed) 0.72f else 0.56f))
+            .border(0.6.dp, SECONDARY_BORDER, RoundedCornerShape(23.dp))
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

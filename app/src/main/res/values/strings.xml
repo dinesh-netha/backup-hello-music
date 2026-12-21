@@ -1398,6 +1398,11 @@
     <string name="no_video_version">No video version found for this song</string>
     <string name="version_switch_in_party">Everyone in Listen Together hears the same version</string>
     <string name="queue_removed_song">Removed %1$s</string>
+    <string name="liquid_glass_quality" translatable="false">Liquid Glass Quality</string>
+    <string name="hello_scene" translatable="false">Hello Scene</string>
+    <string name="hello_flow_discovery" translatable="false">Hello Flow Discovery</string>
+    <string name="audio_listening_mode" translatable="false">Listening Mode</string>
+    <string name="spatial_audio_mode" translatable="false">Spatial Audio Mode</string>
     <string name="queue_undo_action">Undo</string>
     <string name="queue_cleared">Queue cleared</string>
     <string name="queue_selected_count">%1$d selected</string>
