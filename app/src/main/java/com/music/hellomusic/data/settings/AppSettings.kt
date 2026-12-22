@@ -1096,6 +1096,9 @@ object AppSettings {
         this.authStore = authStore
         moveSecretsOutOfSettings()
         com.music.hellomusic.data.spotify.LocalPlaylistStore.init(context)
+        SmartGestureSettings.init(context)
+        com.music.hellomusic.data.intelligence.MusicMemoryMapStore.init(context)
+        com.music.hellomusic.data.intelligence.ListeningModeStore.init(context)
         com.music.hellomusic.data.OfflinePlaylists.init(
             context,
             likedTitle = context.getString(com.music.hellomusic.R.string.auto_liked),

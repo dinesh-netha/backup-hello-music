@@ -230,6 +230,7 @@ internal fun PlayerScrubber(
     transitionWindow: ClosedFloatingPointRange<Float>?,
     onScrub: (Float) -> Unit,
     onScrubFinished: () -> Unit,
+    onLongPress: (() -> Unit)? = null,
     centerLabel: @Composable BoxScope.() -> Unit = {},
 ) {
     val shown = shown()
@@ -249,6 +250,7 @@ internal fun PlayerScrubber(
             value = shown,
             onValueChange = onScrub,
             onValueChangeFinished = onScrubFinished,
+            onLongPress = onLongPress,
             loading = loading,
             mixing = mixing,
             mixPulse = mixPulse,

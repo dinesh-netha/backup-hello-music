@@ -61,6 +61,10 @@ data class HelloFlowContext(
     val repeatedSongIds: Set<String> = emptySet(),
     val recentlySkippedIds: Set<String> = emptySet(),
     val recentArtistCounts: Map<String, Int> = emptyMap(),
+    val playMoreSongIds: Set<String> = emptySet(),
+    val showFewerSongIds: Set<String> = emptySet(),
+    val blockedSongIds: Set<String> = emptySet(),
+    val privateSession: Boolean = false,
     val scene: HelloScene = HelloScene.NONE,
     val discoveryLevel: HelloDiscoveryLevel = HelloDiscoveryLevel.BALANCED,
     val timeOfDay: TimeOfDayBucket = TimeOfDayBucket.EVENING,
@@ -114,7 +118,7 @@ object HelloFlowEngine {
 
         val scored = candidates
             .distinctBy { it.videoId }
-            .filterNot { it.videoId in existingIds }
+            .filterNot { it.videoId in existingIds || it.videoId in context.blockedSongIds }
             .map { song ->
                 var score = 10.0f
                 val artistKey = song.artist.trim().lowercase(Locale.ROOT)
@@ -122,6 +126,12 @@ object HelloFlowEngine {
 
                 if (song.videoId in context.recentlySkippedIds) {
                     score -= 25.0f
+                }
+                if (song.videoId in context.showFewerSongIds) {
+                    score -= 12.0f
+                }
+                if (song.videoId in context.playMoreSongIds) {
+                    score += 8.0f
                 }
                 if (song.videoId in context.repeatedSongIds) {
                     score += 5.0f * context.discoveryLevel.familiarWeight
@@ -166,5 +176,25 @@ object HelloFlowEngine {
             result += song
         }
         return result
+    }
+
+    /** Human-readable explanation for "Why am I hearing this?" without fabricating signals. */
+    fun explainRecommendation(song: Song, context: HelloFlowContext): String {
+        val reasons = ArrayList<String>()
+        val artistKey = song.artist.trim().lowercase(Locale.ROOT)
+        val searchable = "${song.title} ${song.artist} ${song.albumName.orEmpty()}".lowercase(Locale.ROOT)
+        if (song.videoId in context.playMoreSongIds) reasons += "You asked to play more like this"
+        if (artistKey.isNotEmpty() && context.favoriteArtists.any { it.equals(song.artist.trim(), ignoreCase = true) }) {
+            reasons += "Matches your favorite artist (${song.artist.trim()})"
+        }
+        if (song.videoId in context.repeatedSongIds) reasons += "One of your repeated tracks"
+        val matchedLang = context.preferredLanguages.firstOrNull { it.lowercase(Locale.ROOT) in searchable }
+        if (matchedLang != null) reasons += "Matches your $matchedLang preference"
+        if (context.scene != HelloScene.NONE) reasons += "Fits your ${context.scene.displayName} scene"
+        return if (reasons.isEmpty()) {
+            "Selected for your ${context.timeOfDay.queryHint} mix"
+        } else {
+            reasons.joinToString(" • ")
+        }
     }
 }

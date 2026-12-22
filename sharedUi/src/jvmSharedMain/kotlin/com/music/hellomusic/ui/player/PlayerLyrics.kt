@@ -51,6 +51,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -1534,6 +1535,104 @@ internal fun TranslationToggleButton(
                 modifier = Modifier.size(19.dp),
             )
         }
+    }
+}
+
+/** Hello Karaoke toggle placed immediately to the left of [TranslationToggleButton]. */
+@Composable
+internal fun KaraokeToggleButton(
+    active: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val chrome = LocalPlayerChrome.current
+    val tint = when {
+        !enabled -> chromeWhite(0.42f)
+        active -> Color.White.copy(alpha = if (chrome) CHROME_FULL_ALPHA else 1f)
+        else -> chromeWhite(0.78f)
+    }
+    val discAlpha by animateFloatAsState(
+        targetValue = if (active) 0.34f else 0.18f,
+        label = "karaokeDisc",
+    )
+    Box(
+        modifier = Modifier
+            .size(34.dp)
+            .clip(CircleShape)
+            .additiveChrome(chrome)
+            .background(Color.White.copy(alpha = discAlpha))
+            .clickable(
+                enabled = enabled,
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Mic,
+            contentDescription = "Hello Karaoke",
+            tint = tint,
+            modifier = Modifier.size(19.dp),
+        )
+    }
+}
+
+/**
+ * Compact frosted-glass Karaoke control strip shown at the bottom-center of
+ * Lyrics mode when Hello Karaoke is active: vocal reduction, verse loop, and speed.
+ */
+@Composable
+internal fun KaraokeControlBar(
+    vocalReduction: Boolean,
+    verseLoopActive: Boolean,
+    speed: Float,
+    onToggleVocalReduction: () -> Unit,
+    onToggleVerseLoop: () -> Unit,
+    onCycleSpeed: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val speedLabel = when {
+        kotlin.math.abs(speed - 1.0f) < 0.01f -> "1x"
+        else -> "${speed}x"
+    }
+    Row(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = 0.20f))
+            .padding(horizontal = 6.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        KaraokeMiniPill(label = "Vocals -", active = vocalReduction, onClick = onToggleVocalReduction)
+        KaraokeMiniPill(label = "Loop", active = verseLoopActive, onClick = onToggleVerseLoop)
+        KaraokeMiniPill(label = speedLabel, active = kotlin.math.abs(speed - 1.0f) >= 0.01f, onClick = onCycleSpeed)
+    }
+}
+
+@Composable
+private fun KaraokeMiniPill(
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(if (active) Color.White.copy(alpha = 0.34f) else Color.Transparent)
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = onClick,
+            )
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (active) Color.White else Color.White.copy(alpha = 0.80f),
+        )
     }
 }
 

@@ -42,6 +42,15 @@ interface PlayerHost {
     /** Visual-only seek intent, before the scrubber dispatches its transport command. */
     fun onAutoMixScrubIntent() = Unit
 
+    /** Long-press on the Now Playing progress bar opens the live Music Moments capture sheet. */
+    fun onLongPressScrubber(song: Song, positionMs: Long, durationMs: Long) = Unit
+
+    /** Sets playback speed for Hello Karaoke practice (0.5x to 1.5x). */
+    fun setKaraokePlaybackSpeed(speed: Float) = Unit
+
+    /** Toggles real-time mid-channel vocal reduction for Hello Karaoke. */
+    fun setKaraokeVocalReduction(enabled: Boolean) = Unit
+
     /** Incoming layer only. [blur] is off for thumbnails, independently of the reveal. */
     @Composable
     fun autoMixIncomingReveal(

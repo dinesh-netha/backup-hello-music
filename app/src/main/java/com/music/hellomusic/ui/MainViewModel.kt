@@ -176,6 +176,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val _topPicksLoading = MutableStateFlow(false)
     val topPicksLoading: StateFlow<Boolean> = _topPicksLoading.asStateFlow()
     private var topPicksJob: Job? = null
+    private var cinemaArtworkJob: Job? = null
+    private val cinemaCardArtwork = java.util.concurrent.ConcurrentHashMap<com.music.hellomusic.data.cinema.CinemaLanguage, List<String>>()
+    private var latestPersonalTopPicks: List<TopPick> = emptyList()
+    /** Only Card 1 (Telugu Cinema) is shown on Home; other languages stay reachable inside the sheet. */
+    private val homeCinemaLanguages = listOf(com.music.hellomusic.data.cinema.CinemaLanguage.TELUGU)
 
     private val _explore = MutableStateFlow<UiState<List<MoodGenreSection>>>(UiState.Loading)
     val explore: StateFlow<UiState<List<MoodGenreSection>>> = _explore.asStateFlow()
@@ -1999,8 +2004,50 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
      * last row stays up, so Home never waits on it; within the hour an open
      * makes no requests for it at all. [rebuild] builds one regardless.
      */
+
+    private fun buildHelloCinemaLanguageCards(): List<TopPick> =
+        homeCinemaLanguages.map { lang ->
+            TopPick(
+                kind = com.music.hellomusic.data.model.TopPickKind.HELLO_CINEMA,
+                title = lang.cardTitle,
+                subtitle = lang.cardSubtitle,
+                images = cinemaCardArtwork[lang].orEmpty(),
+                cinemaLanguageId = lang.name,
+                primaryColorArgb = lang.gradientStartArgb,
+                secondaryColorArgb = lang.gradientEndArgb,
+                eyebrowColorArgb = lang.eyebrowArgb,
+            )
+        }
+
+    private fun publishMergedTopPicks(personal: List<TopPick>) {
+        val cleanPersonal = personal.filter { it.kind != com.music.hellomusic.data.model.TopPickKind.HELLO_CINEMA }
+        latestPersonalTopPicks = cleanPersonal
+        _topPicks.value = buildHelloCinemaLanguageCards() + cleanPersonal
+    }
+
+    private fun ensureCinemaCardArtworkLoaded() {
+        if (cinemaArtworkJob?.isActive == true) return
+        com.music.hellomusic.data.cinema.HelloCinemaPortraitLoader.init(getApplication())
+        cinemaArtworkJob = viewModelScope.launch(Dispatchers.IO) {
+            for (lang in homeCinemaLanguages) {
+                if (cinemaCardArtwork[lang].isNullOrEmpty()) {
+                    val urls = runCatching {
+                        com.music.hellomusic.data.cinema.HelloCinemaPortraitLoader.resolveLanguageCardArtwork(lang, limit = 4)
+                    }.getOrDefault(emptyList())
+                    if (urls.isNotEmpty()) {
+                        cinemaCardArtwork[lang] = urls
+                        withContext(Dispatchers.Main) {
+                            publishMergedTopPicks(latestPersonalTopPicks)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private fun loadTopPicks(identity: String?, rebuild: Boolean) {
         topPicksJob?.cancel()
+        ensureCinemaCardArtworkLoaded()
         val file = File(getApplication<Application>().filesDir, TOP_PICKS_FILE)
         val slot = topPicksSlot()
         topPicksJob = viewModelScope.launch {
@@ -2009,10 +2056,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             }?.takeIf { it.listener == identity && it.picks.isNotEmpty() }
             stored?.let { AppleArtistPhotos.seed(it.photos) }
             if (stored != null) {
-                _topPicks.value = stored.picks
+                publishMergedTopPicks(stored.picks)
                 topPicksSlotShown = stored.day
-            } else if (!rebuild) {
-                _topPicks.value = null
+            } else if (!rebuild && _topPicks.value == null) {
+                publishMergedTopPicks(emptyList())
             }
             if (!rebuild && stored?.day == slot) {
                 _topPicksLoading.value = false
@@ -2023,14 +2070,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (identity != listenerKey()) return@launch
             _topPicksLoading.value = false
             if (picks == null) {
-                if (_topPicks.value == null) _topPicks.value = emptyList()
+                if (_topPicks.value == null) publishMergedTopPicks(emptyList())
                 return@launch
             }
-            _topPicks.value = picks
+            publishMergedTopPicks(picks)
             topPicksSlotShown = slot
             withContext(Dispatchers.IO) {
                 runCatching {
-                    file.writeText(TopPicks.encode(TopPicks.Stored(identity, slot, picks, AppleArtistPhotos.snapshot())))
+                    val personalOnly = picks.filter { it.kind != com.music.hellomusic.data.model.TopPickKind.HELLO_CINEMA }
+                    file.writeText(TopPicks.encode(TopPicks.Stored(identity, slot, personalOnly, AppleArtistPhotos.snapshot())))
                 }
             }
         }

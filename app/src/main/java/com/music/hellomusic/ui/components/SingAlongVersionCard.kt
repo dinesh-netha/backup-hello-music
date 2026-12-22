@@ -72,8 +72,8 @@ private data class SingAlongLine(
 
 private val DefaultLyrics = listOf(
     "*Hello *Music,",
-    "Each beat *feels *better",
-    "every tap, every *beat",
+    "Each *beat *feels *better",
+    "every *tap, every *beat",
     "made to keep you *listening",
     "*HEAR *THE *WHOLE *PICTURE",
 )

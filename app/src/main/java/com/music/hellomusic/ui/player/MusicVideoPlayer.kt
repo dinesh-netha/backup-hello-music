@@ -39,6 +39,7 @@ import com.music.hellomusic.data.YtMusicRepository
 import com.music.hellomusic.data.innertube.InnerTubeXResolver
 import com.music.hellomusic.data.model.Song
 import com.music.hellomusic.data.settings.AppSettings
+import com.music.hellomusic.playback.AvSyncTimelineStore
 import com.music.hellomusic.playback.ChunkedDataSource
 import com.music.hellomusic.playback.MusicOnlyPlayback
 import com.music.hellomusic.playback.toSong
@@ -157,6 +158,9 @@ object MusicVideoEngine {
 
     /** Strictly verified official music video discovery state for the currently playing track. */
     val officialVideo: StateFlow<OfficialVideoUiState> = _officialVideo.asStateFlow()
+
+    /** Persistent per-song A/V timing offset in ms (adjustable in +/- 50 ms steps). */
+    val avOffsetMs: StateFlow<Long> get() = AvSyncTimelineStore.activeOffsetMs
 
     private val _shownVideoId = MutableStateFlow<String?>(null)
 
@@ -297,9 +301,55 @@ object MusicVideoEngine {
         syncTrackDiscovery()
     }
 
+    /** Adjusts the current song's persistent A/V timing offset (default +50 ms / -50 ms). */
+    fun nudgeAvOffset(deltaMs: Long = AvSyncTimelineStore.STEP_MS) {
+        val trackId = activeTrackId ?: controller?.currentMediaItem?.toSong()?.videoId ?: return
+        AvSyncTimelineStore.nudgeOffsetMs(trackId, deltaMs)
+        lastSeekAt = 0L
+        sync()
+    }
+
+    /** Resets the current song's persistent A/V timing offset to 0 ms. */
+    fun resetAvOffset() {
+        val trackId = activeTrackId ?: controller?.currentMediaItem?.toSong()?.videoId ?: return
+        AvSyncTimelineStore.setOffsetMs(trackId, 0L)
+        lastSeekAt = 0L
+        sync()
+    }
+
+    /** Reports the currently loaded video as a wrong match and falls back to album artwork. */
+    fun reportWrongVideo() {
+        val trackId = activeTrackId ?: controller?.currentMediaItem?.toSong()?.videoId ?: return
+        val badVideoId = loadedId ?: _officialVideo.value.mediaVideoId ?: trackId
+        AvSyncTimelineStore.reportWrongVideo(trackId, badVideoId)
+        noPicture += badVideoId
+        YtMusicRepository.invalidateVideoVersion(trackId)
+        _officialVideo.value = OfficialVideoUiState(
+            trackVideoId = trackId,
+            availability = OfficialVideoAvailability.UNAVAILABLE,
+            videoModeEnabled = false,
+        )
+        unload()
+    }
+
+    /** Selects an alternative verified video candidate for the current song and remembers it. */
+    fun selectAlternativeVideo(videoId: String) {
+        val trackId = activeTrackId ?: controller?.currentMediaItem?.toSong()?.videoId ?: return
+        AvSyncTimelineStore.setPreferredVideoId(trackId, videoId)
+        noPicture.remove(videoId)
+        _officialVideo.value = _officialVideo.value.copy(
+            trackVideoId = trackId,
+            mediaVideoId = videoId,
+            availability = OfficialVideoAvailability.AVAILABLE,
+            videoModeEnabled = true,
+        )
+        load(trackId, videoId)
+    }
+
     /** Updates video state on track transitions; songs that already play as music videos keep working. */
     private fun syncTrackDiscovery() {
         val song = controller?.currentMediaItem?.toSong()
+        AvSyncTimelineStore.syncActiveTrack(song?.videoId)
         if (song == null) {
             discoveryJob?.cancel()
             _officialVideo.value = OfficialVideoUiState()
@@ -308,7 +358,21 @@ object MusicVideoEngine {
         }
 
         discoveryJob?.cancel()
-        if (song.isVideo && MusicOnlyPlayback.showsPicture(song.videoId)) {
+        val preferredId = AvSyncTimelineStore.getPreferredVideoId(song.videoId)
+        if (preferredId != null && !AvSyncTimelineStore.isWrongVideo(song.videoId, preferredId)) {
+            _officialVideo.value = OfficialVideoUiState(
+                trackVideoId = song.videoId,
+                mediaVideoId = preferredId,
+                availability = OfficialVideoAvailability.AVAILABLE,
+                videoModeEnabled = true,
+                channel = song.artist.takeIf(String::isNotBlank),
+            )
+            refresh()
+            return
+        }
+        if (song.isVideo && MusicOnlyPlayback.showsPicture(song.videoId) &&
+            !AvSyncTimelineStore.isWrongVideo(song.videoId, song.videoId)
+        ) {
             _officialVideo.value = OfficialVideoUiState(
                 trackVideoId = song.videoId,
                 mediaVideoId = song.videoId,
@@ -338,6 +402,7 @@ object MusicVideoEngine {
         surfaces.removeAll { it.view === view }
         surfaces += Surface(view, priority)
         val app = view.context.applicationContext
+        AvSyncTimelineStore.init(app)
         if (prefs == null) {
             prefs = app.getSharedPreferences("music_video", Context.MODE_PRIVATE).also { stored ->
                 val held = stored.getInt(KEY_QUALITY, 0).takeIf { it > 0 }
@@ -541,7 +606,8 @@ object MusicVideoEngine {
             if (stream.aspect > 0f) _aspect.value = stream.aspect
             _quality.value = _quality.value.copy(heights = stream.heights, activeHeight = stream.height)
             loadedProfile = stream.profileId
-            val start = controller?.currentPosition?.coerceAtLeast(0L) ?: 0L
+            val offsetMs = AvSyncTimelineStore.getOffsetMs(trackId)
+            val start = ((controller?.currentPosition?.coerceAtLeast(0L) ?: 0L) + offsetMs).coerceAtLeast(0L)
             exo.setMediaSource(source, start + seekLeadMs)
             exo.playWhenReady = controller?.isPlaying == true
             exo.prepare()
@@ -594,7 +660,8 @@ object MusicVideoEngine {
         val exo = player ?: return
         if (loadedId == null || exo.playbackState == Player.STATE_IDLE || exo.playbackState == Player.STATE_ENDED) return
         val speed = audio.playbackParameters.speed
-        val audioPos = audio.currentPosition
+        val offsetMs = activeTrackId?.let { AvSyncTimelineStore.getOffsetMs(it) } ?: 0L
+        val audioPos = (audio.currentPosition + offsetMs).coerceAtLeast(0L)
         val videoDur = exo.duration
         // Hold cleanly if an official MV cut finishes slightly before the audio track.
         if (videoDur > 0L && audioPos >= videoDur - 150L) {

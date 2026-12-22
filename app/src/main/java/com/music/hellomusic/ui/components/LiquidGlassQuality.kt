@@ -5,11 +5,16 @@ import android.content.Context
 import android.os.Build
 import android.os.PowerManager
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.hellomusic.data.settings.AppSettings
+import com.music.hellomusic.platform.AdaptiveRenderTier
 
 /**
  * Device-aware rendering quality tiers for Hello Music's Liquid Glass & motion systems.
@@ -38,6 +43,7 @@ data class DeviceRenderSignals(
     val isThermalThrottled: Boolean = false,
     val reduceDynamicBlur: Boolean = false,
     val reduceAnimation: Boolean = false,
+    val adaptiveTier: AdaptiveRenderTier? = null,
 )
 
 object LiquidGlassQualityResolver {
@@ -51,6 +57,9 @@ object LiquidGlassQualityResolver {
                 LiquidGlassQualityTier.LOW_END
             requestedTier != LiquidGlassQualityTier.AUTO -> requestedTier
             signals.isPowerSaveMode || signals.isThermalThrottled -> LiquidGlassQualityTier.POWER_SAVING
+            signals.adaptiveTier == AdaptiveRenderTier.POWER_SAVER -> LiquidGlassQualityTier.POWER_SAVING
+            signals.adaptiveTier == AdaptiveRenderTier.BALANCED -> LiquidGlassQualityTier.BALANCED
+            signals.adaptiveTier == AdaptiveRenderTier.HIGH -> LiquidGlassQualityTier.BALANCED
             signals.sdkInt >= Build.VERSION_CODES.TIRAMISU -> LiquidGlassQualityTier.ULTRA
             else -> LiquidGlassQualityTier.BALANCED
         }
@@ -103,9 +112,25 @@ object LiquidGlassQualityResolver {
 @Composable
 fun rememberLiquidGlassPolicy(): LiquidGlassRenderPolicy {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val tier by AppSettings.liquidGlassQualityTier.collectAsStateWithLifecycle()
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
+    val adaptiveSnapshot by AdaptiveFrameMonitor.snapshot.collectAsStateWithLifecycle()
+
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> AdaptiveFrameMonitor.onForegroundChanged(context, true)
+                Lifecycle.Event.ON_PAUSE -> AdaptiveFrameMonitor.onForegroundChanged(context, false)
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
 
     val deviceFlags = remember(context) {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
@@ -120,7 +145,7 @@ fun rememberLiquidGlassPolicy(): LiquidGlassRenderPolicy {
         Triple(lowRam, powerSave, thermal)
     }
 
-    return remember(tier, reduceDynamicBlur, reduceAnimation, deviceFlags) {
+    return remember(tier, reduceDynamicBlur, reduceAnimation, deviceFlags, adaptiveSnapshot.tier) {
         LiquidGlassQualityResolver.resolve(
             requestedTier = tier,
             signals = DeviceRenderSignals(
@@ -130,6 +155,7 @@ fun rememberLiquidGlassPolicy(): LiquidGlassRenderPolicy {
                 isThermalThrottled = deviceFlags.third,
                 reduceDynamicBlur = reduceDynamicBlur,
                 reduceAnimation = reduceAnimation,
+                adaptiveTier = adaptiveSnapshot.tier,
             ),
         )
     }

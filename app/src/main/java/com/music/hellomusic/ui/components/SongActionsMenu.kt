@@ -191,6 +191,8 @@ fun SongActionsMenu(
     var showingSongInfo by remember(song.videoId) { mutableStateOf(false) }
     var pickingSleepTimer by remember { mutableStateOf(false) }
     var pickingCrossfade by remember { mutableStateOf(false) }
+    var pickingAvSync by remember { mutableStateOf(false) }
+    var pickingMoments by remember { mutableStateOf(false) }
     val openSongInfoOverlay = LocalSongInfoOpener.current
     // Fallback dialog when no in-window backdrop host is provided.
     if (showingSongInfo) SongInfoDialog(song) { showingSongInfo = false }
@@ -283,13 +285,12 @@ fun SongActionsMenu(
             )
         }
 
-        // The account's rows, or for a local file or download the offline
-        // player's own pair: a heart that files the track under this device's
-        // Liked playlist, and the device's playlists. [likeStatus] is that
-        // playlist's answer there, not YouTube's, and neither needs an account.
-        // Remove stands without an account too: a playlist imported onto
-        // this device is the user's to edit while signed out.
-        if (canRate || onRemoveFromPlaylist != null) {
+        // Library & offline actions grouped cleanly together (Start radio,
+        // Play next, and Add to queue removed to keep the menu compact so all
+        // player tools including A/V Sync and Music Moments stay visible).
+        val hasLibraryOrFileRow = canRate || onRemoveFromPlaylist != null || !isOffline ||
+            onUploadToWebDav != null || onRemoveFromHistory != null
+        if (hasLibraryOrFileRow) {
             if (startsGroup()) IosMenuSeparator()
             if (canRate) {
                 ActionRow(
@@ -307,49 +308,16 @@ fun SongActionsMenu(
                     onClick = it,
                 )
             }
-        }
-
-        // Where the track goes next, and what is kept of it. The file rows
-        // ride in this group rather than one of their own because for a
-        // device file they can all be absent, and a group may not be empty.
-        if (startsGroup()) IosMenuSeparator()
-        ActionRow(
-            icon = SfIcons.Radio,
-            label = stringResource(R.string.start_radio),
-            accent = palette.accent,
-            onClick = onStartRadio,
-        )
-        if (!fromQueue) {
-            ActionRow(
-                icon = SfIcons.PlayNext,
-                label = stringResource(R.string.play_next),
-                accent = palette.accent,
-                onClick = onPlayNext,
-            )
-            ActionRow(
-                icon = SfIcons.PlayLast,
-                label = stringResource(R.string.add_to_queue),
-                accent = palette.accent,
-                onClick = onAddToQueue,
-            )
-        }
-        DownloadRow(song, palette, isOffline, onDownload)
-        onRemoveFromCache?.let {
-            ActionRow(
-                icon = SfIcons.Trash,
-                label = stringResource(R.string.remove_from_cache),
-                accent = palette.accent,
-                onClick = it,
-            )
-        }
-        WebDavUploadRow(song, palette, isOffline, onUploadToWebDav)
-        onRemoveFromHistory?.let {
-            ActionRow(
-                icon = SfIcons.History,
-                label = stringResource(R.string.remove_from_history),
-                accent = palette.accent,
-                onClick = it,
-            )
+            DownloadRow(song, palette, isOffline, onDownload)
+            WebDavUploadRow(song, palette, isOffline, onUploadToWebDav)
+            onRemoveFromHistory?.let {
+                ActionRow(
+                    icon = SfIcons.History,
+                    label = stringResource(R.string.remove_from_history),
+                    accent = palette.accent,
+                    onClick = it,
+                )
+            }
         }
 
         if (startsGroup()) IosMenuSeparator()
@@ -417,6 +385,18 @@ fun SongActionsMenu(
                     onClick = it,
                 )
             }
+            ActionRow(
+                icon = SfIcons.Video,
+                label = "A/V Sync & Video",
+                accent = palette.accent,
+                onClick = { pickingAvSync = true },
+            )
+            ActionRow(
+                icon = SfIcons.Star,
+                label = "Music Moments",
+                accent = palette.accent,
+                onClick = { pickingMoments = true },
+            )
             // Last: the one row here nobody reaches for by accident.
             onCopyLog?.let {
                 ActionRow(SfIcons.Bug, stringResource(R.string.copy_log), accent = palette.accent, onClick = it)
@@ -431,6 +411,8 @@ fun SongActionsMenu(
             when {
                 pickingSleepTimer -> SleepTimerPicker(palette = palette, onBack = { pickingSleepTimer = false })
                 pickingCrossfade -> CrossfadePicker(palette = palette, onBack = { pickingCrossfade = false })
+                pickingAvSync -> AvSyncMenuPicker(palette = palette, onBack = { pickingAvSync = false })
+                pickingMoments -> MusicMomentsMenuPicker(song = song, palette = palette, onBack = { pickingMoments = false })
                 else -> rows()
             }
         }

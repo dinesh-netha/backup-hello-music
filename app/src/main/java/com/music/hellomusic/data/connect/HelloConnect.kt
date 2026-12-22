@@ -58,6 +58,30 @@ object HelloConnect {
     private const val SCHEME = "hellomusic"
     private const val HOST = "connect"
     private const val PAIR_PATH = "/pair"
+    private const val MAX_CONSUMED_TOKENS = 256
+
+    private val consumedLock = Any()
+    private val consumedTokens = LinkedHashSet<String>()
+
+    /**
+     * Marks a short-lived pairing ticket's one-time token as consumed.
+     * Returns false if the ticket is expired or was already replayed.
+     */
+    fun consumePairingTicket(ticket: PairingTicket, nowMs: Long): Boolean {
+        if (ticket.expiresAtMs <= nowMs || ticket.oneTimeToken.length < 8) return false
+        synchronized(consumedLock) {
+            if (!consumedTokens.add(ticket.oneTimeToken)) return false
+            while (consumedTokens.size > MAX_CONSUMED_TOKENS) {
+                val oldest = consumedTokens.firstOrNull() ?: break
+                consumedTokens.remove(oldest)
+            }
+            return true
+        }
+    }
+
+    fun clearConsumedTokensForTesting() {
+        synchronized(consumedLock) { consumedTokens.clear() }
+    }
 
     /** Builds a compact URI suitable for encoding into a pairing QR code. */
     fun buildPairingQrUri(ticket: PairingTicket): String {
@@ -180,5 +204,29 @@ object HelloConnect {
         )
         val shouldPauseLocal = localDeviceId != targetDeviceId && current.isPlaying
         return next to shouldPauseLocal
+    }
+
+    /**
+     * Performs ownership transfer only after [targetPreparedReady] confirms the
+     * receiving device is ready; otherwise rolls back so the source keeps playing.
+     */
+    fun transferOwnershipWithAck(
+        current: ConnectPlaybackSnapshot,
+        localDeviceId: String,
+        targetDeviceId: String,
+        authorizedDevices: Map<String, ConnectedDevice>,
+        targetPreparedReady: Boolean,
+        serverNowMs: Long,
+        reconciledPosMs: Long,
+    ): Pair<ConnectPlaybackSnapshot, Boolean> {
+        if (!targetPreparedReady) return current to false
+        return transferOwnership(
+            current = current,
+            localDeviceId = localDeviceId,
+            targetDeviceId = targetDeviceId,
+            authorizedDevices = authorizedDevices,
+            serverNowMs = serverNowMs,
+            reconciledPosMs = reconciledPosMs,
+        )
     }
 }

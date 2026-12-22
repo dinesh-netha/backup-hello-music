@@ -1,17 +1,34 @@
 package com.music.hellomusic.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Lan
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -20,6 +37,7 @@ import com.music.hellomusic.R
 import com.music.hellomusic.sharedui.resources.Res
 import com.music.hellomusic.sharedui.resources.spotify_logo
 import com.music.hellomusic.data.model.ShelfItem
+import com.music.hellomusic.data.moments.MusicMomentsRepository
 import com.music.hellomusic.data.settings.AppSettings
 import com.music.hellomusic.download.Downloads
 import com.music.hellomusic.download.SavedCollection
@@ -39,6 +57,8 @@ import com.music.hellomusic.ui.replay.SignedOutReplayCard
  * Local Music, the song cache when Settings has it shown, and the two remote
  * libraries it can reach.
  */
+const val MOMENTS_BROWSE_ID = "local:moments"
+
 @Composable
 fun libraryLinks(): List<LibraryLink> {
     val showCacheFolder by AppSettings.showCacheFolder.collectAsStateWithLifecycle()
@@ -79,6 +99,73 @@ fun libraryLinks(): List<LibraryLink> {
             SPOTIFY_BROWSE_ID,
         ).takeIf { spotifyConnected.isNotBlank() }?.copy(logo = Res.drawable.spotify_logo),
     )
+}
+
+/**
+ * Separate "Hello Moments" section rendered directly under the Library links
+ * (below Cached songs) so saved song clips have their own dedicated section.
+ */
+@Composable
+fun HelloMomentsLibrarySection(
+    onOpenMoments: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val savedMoments by MusicMomentsRepository.moments.collectAsStateWithLifecycle()
+    val subtitle = if (savedMoments.isEmpty()) {
+        "Saved favorite song clips"
+    } else {
+        "${savedMoments.size} saved ${if (savedMoments.size == 1) "clip" else "clips"}"
+    }
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = PAGE_GUTTER)
+            .padding(top = 18.dp, bottom = 6.dp),
+    ) {
+        Text(
+            text = "Hello Moments",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+                .clickable(onClick = onOpenMoments)
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Star,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(24.dp),
+            )
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "My Moments",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(
+                imageVector = Icons.Rounded.ChevronRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
 }
 
 /**

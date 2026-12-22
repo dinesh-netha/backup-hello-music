@@ -1424,8 +1424,26 @@ class PlaybackService : MediaLibraryService() {
         ?.mediaItem
         ?.mediaId
 
+    @Volatile private var activeMomentMediaId: String? = null
+    @Volatile private var activeMomentMediaUri: Uri? = null
+
     override fun onCreate() {
         super.onCreate()
+        com.music.hellomusic.data.moments.MomentAudioBridge.analysisProvider = { videoId ->
+            runCatching { trackAnalyzer.analysisFor(videoId) }.getOrNull()
+        }
+        com.music.hellomusic.data.moments.MomentAudioBridge.waveformProvider = { videoId, durationSec, bins ->
+            // Read volatile snapshots updated on the main thread; never access ExoPlayer from IO.
+            val uri = if (activeMomentMediaId == videoId) activeMomentMediaUri else null
+            if (uri != null && durationSec > 0.0) {
+                runCatching { trackAnalyzer.mixWaveform(videoId, uri, durationSec, 0.0, durationSec, bins) }.getOrNull()
+            } else {
+                null
+            }
+        }
+        com.music.hellomusic.data.moments.MomentAudioBridge.lyricsProvider = { videoId ->
+            if (activeMomentMediaId == videoId) serviceLyrics.orEmpty() else emptyList()
+        }
 
         if (com.music.hellomusic.data.innertube.Innertube.cookie == null) {
             com.music.hellomusic.data.innertube.Innertube.cookie = com.music.hellomusic.auth.AuthStore(this).cookie
@@ -7169,7 +7187,17 @@ class PlaybackService : MediaLibraryService() {
         // So whatever read-ahead writes for these can be named in the Cached
         // songs folder; its own requests carry nothing but an id.
         AudioCache.noteSongs(upcomingSongs)
-        val request = upcomingSongs.map { it.videoId }
+        val requestSongs = AdaptivePrefetchCoordinator.selectUpcomingSongs(
+            upcomingSongs = upcomingSongs,
+            cachedVideoIds = emptySet(),
+            profile = com.music.hellomusic.platform.AndroidNetworkPolicyAdapter(this)
+                .recommendedStreamingProfile(),
+        )
+        if (requestSongs.isEmpty()) {
+            if (preferredPrefetchRequest != null) cancelPrefetch()
+            return
+        }
+        val request = requestSongs.map { it.videoId }
         if (request == preferredPrefetchRequest) return
         preferredPrefetchRequest = request
 
@@ -7187,7 +7215,7 @@ class PlaybackService : MediaLibraryService() {
             )
         }
 
-        warm(upcomingSongs)
+        warm(requestSongs)
     }
 
     /** Audio-version lookups running for the music-only setting, by video id. */
@@ -8778,11 +8806,15 @@ class PlaybackService : MediaLibraryService() {
         NerdStats.forgetLastSession()
         localBitrateCache.clear()
         measuredBitrateCache.clear()
+        com.music.hellomusic.data.moments.MomentAudioBridge.clear()
         super.onDestroy()
     }
 
     private fun loadLyricsForCurrentTrack() {
-        val currentSong = player?.currentMediaItem?.toSong() ?: run {
+        val currentItem = player?.currentMediaItem
+        activeMomentMediaId = currentItem?.mediaId
+        activeMomentMediaUri = currentItem?.localConfiguration?.uri
+        val currentSong = currentItem?.toSong() ?: run {
             serviceLyrics = null
             stopLyricsTicker()
             return

@@ -152,7 +152,10 @@ import com.music.hellomusic.ui.components.isGlassSupported
 import com.music.hellomusic.ui.components.languageDisplayNameRes
 import com.music.hellomusic.ui.components.MessageState
 import com.music.hellomusic.ui.components.SearchField
+import com.music.hellomusic.ui.components.HelloDjAndSmartEqDialog
+import com.music.hellomusic.ui.components.MyMomentsDialog
 import com.music.hellomusic.ui.components.SingAlongVersionCard
+import com.music.hellomusic.ui.components.SmartOfflineCapDialog
 import com.music.hellomusic.ui.components.thumbnailBorder
 import com.music.hellomusic.ui.performance.resolvePerformanceRefreshRate
 import com.music.hellomusic.ui.performance.supportedPerformanceRefreshRates
@@ -217,6 +220,7 @@ fun SettingsScreen(
     onSources: () -> Unit,
     onListenTogether: () -> Unit,
     onDrivingMode: () -> Unit = {},
+    onCinemaSearch: (query: String, autoPlay: Boolean) -> Unit = { _, _ -> },
     onCheckUpdates: () -> Unit = {},
     onSpotifyCanvasAuth: () -> Unit,
     onAppLanguage: () -> Unit,
@@ -381,6 +385,12 @@ fun SettingsScreen(
     var confirmDeleteAutomixModel by remember { mutableStateOf(false) }
     var showPerformanceWarning by remember { mutableStateOf(false) }
     var showPerformanceConfirmation by remember { mutableStateOf(false) }
+    var showMyMoments by remember { mutableStateOf(false) }
+    var showHelloDjSmartEq by remember { mutableStateOf(false) }
+    var showSmartOffline by remember { mutableStateOf(false) }
+    if (showMyMoments) MyMomentsDialog { showMyMoments = false }
+    if (showHelloDjSmartEq) HelloDjAndSmartEqDialog { showHelloDjSmartEq = false }
+    if (showSmartOffline) SmartOfflineCapDialog { showSmartOffline = false }
     val backupScope = rememberCoroutineScope()
 
     val batterySettingsLauncher = rememberLauncherForActivityResult(
@@ -732,6 +742,15 @@ fun SettingsScreen(
                     subtitle = stringResource(R.string.download_liked_songs_subtitle),
                 )
             }
+            val smartOfflineTitle = "Smart Offline Music"
+            row(smartOfflineTitle, "smart", "offline", "cap", "storage", "wifi", "battery") {
+                SettingsRow(
+                    icon = SfIcons.Download,
+                    title = smartOfflineTitle,
+                    subtitle = "Storage cap (500 MB – 10 GB), Wi-Fi & battery guard",
+                    onClick = { showSmartOffline = true },
+                )
+            }
         }
 
         if (shows(SettingsCategory.PLAYBACK)) SearchableSettingsGroup(
@@ -776,6 +795,24 @@ fun SettingsScreen(
                     title = driveViewTitle,
                     subtitle = "Large-touch audio interface (distinct from Android Auto)",
                     onClick = onDrivingMode,
+                )
+            }
+            val myMomentsTitle = "My Moments"
+            row(myMomentsTitle, "moments", "clips", "bookmarks", "chorus", "bgm") {
+                SettingsRow(
+                    icon = SfIcons.Star,
+                    title = myMomentsTitle,
+                    subtitle = "Saved favorite song timestamps & clips",
+                    onClick = { showMyMoments = true },
+                )
+            }
+            val helloDjEqTitle = "Hello DJ & Per-Device Smart EQ"
+            row(helloDjEqTitle, "dj", "eq", "equalizer", "bluetooth", "car", "dac", "crossfade") {
+                SettingsRow(
+                    icon = SfIcons.Tune,
+                    title = helloDjEqTitle,
+                    subtitle = "Transition modes & per-output route EQ profiles",
+                    onClick = { showHelloDjSmartEq = true },
                 )
             }
             val outputPrecisionTitle = stringResource(R.string.output_precision)

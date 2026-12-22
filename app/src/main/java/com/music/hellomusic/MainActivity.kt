@@ -192,6 +192,8 @@ import com.music.hellomusic.ui.screens.EqualizerScreen
 import com.music.hellomusic.ui.screens.HistoryScreen
 import com.music.hellomusic.ui.screens.LibraryReplayEntry
 import com.music.hellomusic.ui.screens.libraryDeviceItems
+import com.music.hellomusic.ui.screens.HelloMomentsLibrarySection
+import com.music.hellomusic.ui.screens.MOMENTS_BROWSE_ID
 import com.music.hellomusic.ui.screens.SPOTIFY_BROWSE_ID
 import com.music.hellomusic.ui.screens.libraryLinks
 import com.music.hellomusic.ui.screens.CACHE_FOLDER_BROWSE_ID
@@ -314,6 +316,7 @@ import com.music.hellomusic.ui.components.AppLanguageDialog
 import com.music.hellomusic.ui.components.TranslationLanguageDialog
 import com.music.hellomusic.ui.components.LyricsSourcesDialog
 import com.music.hellomusic.ui.components.ServerEditorHost
+import com.music.hellomusic.ui.components.HelloMomentsOverlayHost
 import com.music.hellomusic.ui.components.UpdateAvailableDialog
 import com.music.hellomusic.ui.components.WebDavConflictAlert
 import com.music.hellomusic.ui.components.FieldConfig
@@ -356,6 +359,11 @@ import com.music.hellomusic.ui.player.LocalPlayerDock
 import com.music.hellomusic.ui.player.PlayerDock
 import com.music.hellomusic.ui.screens.DetailScreen
 import com.music.hellomusic.ui.screens.sortedForDetail
+import com.music.hellomusic.data.cinema.CinemaLanguage
+import com.music.hellomusic.ui.components.HelloCinemaExploreSection
+import com.music.hellomusic.ui.components.HelloCinemaSheetBus
+import com.music.hellomusic.ui.components.HelloCinemaSheetHost
+import com.music.hellomusic.ui.components.rememberCinemaSearchLauncher
 import com.music.hellomusic.ui.screens.ExploreScreen
 import com.music.hellomusic.ui.screens.LocalFolder
 import com.music.hellomusic.ui.screens.LocalFolderState
@@ -1810,7 +1818,10 @@ private fun HelloMusicApp(
      */
     val openTopPick: (TopPick, String) -> Unit = { pick, label ->
         val browseId = pick.browseId
-        if (pick.kind == TopPickKind.LATEST_RELEASE && browseId != null) {
+        if (pick.kind == TopPickKind.HELLO_CINEMA) {
+            val lang = CinemaLanguage.fromIdOrNull(pick.cinemaLanguageId) ?: CinemaLanguage.TELUGU
+            HelloCinemaSheetBus.open(lang)
+        } else if (pick.kind == TopPickKind.LATEST_RELEASE && browseId != null) {
             viewModel.openDetail(
                 browseId = browseId,
                 title = pick.title,
@@ -2304,10 +2315,31 @@ private fun HelloMusicApp(
         }
         viewModel.setSearchSource(source)
     }
+    val openCinemaSearch = rememberCinemaSearchLauncher(
+        query = query,
+        results = results,
+        onNavigateAndSearch = { cinemaQuery ->
+            navigator.clear()
+            viewModel.closeMoodGenre()
+            viewModel.closeDetail()
+            selectedTab = TAB_SEARCH
+            onSearchSourceChange(SearchSource.YOUTUBE)
+            viewModel.onFilterChange(SearchFilter.SONGS)
+            viewModel.searchFor(cinemaQuery)
+        },
+        onPlayFirstSong = { firstSong ->
+            playRadio(firstSong, QueueSource("Hello Cinema", PlaybackSourceType.SEARCH))
+        },
+    )
+    var showMyMomentsOverlay by remember { mutableStateOf(false) }
     // Shared by the Library tab itself and by a shelf's "Show all" page, so a
     // card opens the same way from either.
     val onLibraryItemClick: (ShelfItem) -> Unit = { item ->
         item.browseId?.let { id ->
+            if (id == MOMENTS_BROWSE_ID) {
+                showMyMomentsOverlay = true
+                return@let
+            }
             if (id == SPOTIFY_BROWSE_ID) {
                 navigator.push(AppRoute.Spotify)
                 return@let
@@ -3355,6 +3387,7 @@ private fun HelloMusicApp(
                                 onSources = { navigator.push(AppRoute.Sources) },
                                 onListenTogether = { navigator.push(AppRoute.ListenTogether) },
                                 onDrivingMode = { navigator.push(AppRoute.DrivingMode) },
+                                onCinemaSearch = openCinemaSearch,
                                 onCheckUpdates = { showUpdateDialog = true },
                                 onSpotifyCanvasAuth = { showSpotifyCanvasAuth = true },
                                 onAppLanguage = { showAppLanguage = true },
@@ -3705,6 +3738,9 @@ private fun HelloMusicApp(
                                 onRefresh = { viewModel.refresh(MainViewModel.Feed.EXPLORE) },
                                 pullState = explorePull,
                                 contentPadding = listPadding,
+                                headerContent = {
+                                    HelloCinemaExploreSection(onCinemaSearch = openCinemaSearch)
+                                },
                             )
                             TAB_SEARCH -> SearchScreen(
                                 query = query,
@@ -3951,6 +3987,11 @@ private fun HelloMusicApp(
                                 pullState = libraryPull,
                                 contentPadding = listPadding,
                                 links = libraryLinks(),
+                                afterLinks = {
+                                    HelloMomentsLibrarySection(
+                                        onOpenMoments = { showMyMomentsOverlay = true },
+                                    )
+                                },
                                 deviceItems = libraryDeviceItems(downloadedReleases) + localPlaylistItems,
                             )
                         }
@@ -5717,96 +5758,35 @@ private fun HelloMusicApp(
             }
         }
 
-        // ---- Welcome (once; under the sign-in WebView it can open) ----
-        // There from the first frame, so no way in; on the way out it drops
-        // like a dismissed sheet onto the app it was standing in front of.
-        AnimatedVisibility(
-            visibleState = onboardingShown,
-            enter = EnterTransition.None,
-            exit = slideOutVertically(
-                tween<IntOffset>(durationMillis = 560, easing = OnboardingDismissEasing),
-            ) { it },
-        ) {
-            OnboardingScreen(
-                signedIn = signedIn,
-                initialName = remember {
-                    ListenTogether.nickname().ifBlank { account?.name.orEmpty() }
-                },
-                initialLanguages = remember { AppSettings.musicLanguages.value },
-                onNameChosen = ListenTogether::setNickname,
-                onLanguagesChosen = { languages ->
-                    AppSettings.setMusicLanguages(languages)
-                    viewModel.loadHome()
-                },
-                onSignIn = { webSession = WebSessionMode.SIGN_IN },
-                onFinish = AppSettings::setOnboardingComplete,
-            )
-        }
-
-        // ---- Google sign-in (device account picker -> instant WebView MergeSession) ----
-        webSession?.let { mode ->
-            YtMusicSignInOverlay(
-                mode = mode,
-                initialCookie = if (mode == WebSessionMode.SWITCH_CHANNEL) {
-                    googleAccounts.firstOrNull { it.accountId == activeAccountId }?.cookie
-                } else null,
-                onClose = { webSession = null },
-                onCaptured = { session, onDone ->
-                    viewModel.onWebSession(session, mode) { accepted ->
-                        onDone(accepted)
-                        if (accepted) {
-                            webSession = null
-                            if (mode == WebSessionMode.SIGN_IN) {
-                                navigator.clear()
-                                selectedTab = TAB_LIBRARY
-                            }
-                        }
-                    }
-                },
-            )
-        }
+        HelloRootSessionOverlays(
+            onboardingShown = onboardingShown,
+            signedIn = signedIn,
+            accountName = account?.name.orEmpty(),
+            webSession = webSession,
+            initialSwitchCookie = googleAccounts.firstOrNull { it.accountId == activeAccountId }?.cookie,
+            viewModel = viewModel,
+            controller = controller,
+            showMyMomentsOverlay = showMyMomentsOverlay,
+            onDismissMyMoments = { showMyMomentsOverlay = false },
+            onWebSessionChange = { webSession = it },
+            onSignInSuccess = {
+                navigator.clear()
+                selectedTab = TAB_LIBRARY
+            },
+            onPlayMomentRadio = { song ->
+                playRadio(song, QueueSource("My Moments", PlaybackSourceType.BROWSE))
+            },
+        )
 
         // ---- Update available (held until the welcome is done) ----
         // A mandatory update keeps the popup up whatever was tapped before.
         if ((showUpdateDialog || updatePrompt?.mandatory == true) && onboardingComplete) {
             updateNotice?.let { update ->
-                UpdateAvailableDialog(
+                HelloUpdateDialogOverlay(
                     update = update,
                     hazeState = hazeState,
-                    // A download in progress keeps running behind the closed
-                    // popup; the top bar's update icon reopens it onto
-                    // whatever state it reached.
-                    onRemindLater = {
-                        AppUpdateChecker.remindLater(update)
-                        showUpdateDialog = false
-                    },
-                    onClose = {
-                        AppUpdateChecker.dismiss(update)
-                        showUpdateDialog = false
-                    },
-                    onUpdateNow = {
-                        if (update.apkUrl != null) {
-                            installWhenReady = true
-                            when (val state = AppUpdateChecker.download.value) {
-                                is AppUpdateChecker.DownloadState.Ready -> {
-                                    installWhenReady = false
-                                    AppUpdateChecker.installApk(context, state.file)
-                                }
-                                is AppUpdateChecker.DownloadState.Downloading -> Unit
-                                else -> scope.launch { AppUpdateChecker.downloadApk(context) }
-                            }
-                        } else {
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.releaseUrl)))
-                        }
-                    },
-                    onCancelDownload = {
-                        installWhenReady = false
-                        AppUpdateChecker.cancelDownload()
-                    },
-                    onOpenReleasePage = {
-                        AppUpdateChecker.resetDownload()
-                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.releaseUrl)))
-                    },
+                    onHideDialog = { showUpdateDialog = false },
+                    onInstallWhenReadyChange = { installWhenReady = it },
                 )
             }
         }
@@ -6766,3 +6746,160 @@ private suspend fun LazyListState.scrollToTopEased() {
 
 /** Safely converts a nullable Float to non-null, defaulting to 0f for null. */
 private fun Float?.orZero(): Float = this ?: 0f
+
+@Composable
+private fun HelloUpdateDialogOverlay(
+    update: AppUpdateChecker.UpdateInfo,
+    hazeState: HazeState,
+    onHideDialog: () -> Unit,
+    onInstallWhenReadyChange: (Boolean) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    UpdateAvailableDialog(
+        update = update,
+        hazeState = hazeState,
+        onRemindLater = {
+            AppUpdateChecker.remindLater(update)
+            onHideDialog()
+        },
+        onClose = {
+            AppUpdateChecker.dismiss(update)
+            onHideDialog()
+        },
+        onUpdateNow = {
+            if (update.apkUrl != null) {
+                onInstallWhenReadyChange(true)
+                when (val state = AppUpdateChecker.download.value) {
+                    is AppUpdateChecker.DownloadState.Ready -> {
+                        onInstallWhenReadyChange(false)
+                        AppUpdateChecker.installApk(context, state.file)
+                    }
+                    is AppUpdateChecker.DownloadState.Downloading -> Unit
+                    else -> scope.launch { AppUpdateChecker.downloadApk(context) }
+                }
+            } else {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.releaseUrl)))
+            }
+        },
+        onCancelDownload = {
+            onInstallWhenReadyChange(false)
+            AppUpdateChecker.cancelDownload()
+        },
+        onOpenReleasePage = {
+            AppUpdateChecker.resetDownload()
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(update.releaseUrl)))
+        },
+    )
+}
+
+@Composable
+private fun HelloRootSessionOverlays(
+    onboardingShown: MutableTransitionState<Boolean>,
+    signedIn: Boolean,
+    accountName: String,
+    webSession: WebSessionMode?,
+    initialSwitchCookie: String?,
+    viewModel: MainViewModel,
+    controller: MediaController?,
+    showMyMomentsOverlay: Boolean,
+    onDismissMyMoments: () -> Unit,
+    onWebSessionChange: (WebSessionMode?) -> Unit,
+    onSignInSuccess: () -> Unit,
+    onPlayMomentRadio: (Song) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    AnimatedVisibility(
+        visibleState = onboardingShown,
+        enter = EnterTransition.None,
+        exit = slideOutVertically(
+            tween<IntOffset>(durationMillis = 560, easing = OnboardingDismissEasing),
+        ) { it },
+    ) {
+        OnboardingScreen(
+            signedIn = signedIn,
+            initialName = remember {
+                ListenTogether.nickname().ifBlank { accountName }
+            },
+            initialLanguages = remember { AppSettings.musicLanguages.value },
+            onNameChosen = ListenTogether::setNickname,
+            onLanguagesChosen = { languages ->
+                AppSettings.setMusicLanguages(languages)
+                viewModel.loadHome()
+            },
+            onSignIn = { onWebSessionChange(WebSessionMode.SIGN_IN) },
+            onFinish = AppSettings::setOnboardingComplete,
+        )
+    }
+
+    webSession?.let { mode ->
+        YtMusicSignInOverlay(
+            mode = mode,
+            initialCookie = if (mode == WebSessionMode.SWITCH_CHANNEL) initialSwitchCookie else null,
+            onClose = { onWebSessionChange(null) },
+            onCaptured = { session, onDone ->
+                viewModel.onWebSession(session, mode) { accepted ->
+                    onDone(accepted)
+                    if (accepted) {
+                        onWebSessionChange(null)
+                        if (mode == WebSessionMode.SIGN_IN) onSignInSuccess()
+                    }
+                }
+            },
+        )
+    }
+
+    HelloMomentsOverlayHost(
+        currentSong = controller?.currentMediaItem?.toSong(),
+        getCurrentPositionMs = { controller?.currentPosition ?: 0L },
+        getCurrentDurationMs = { controller?.duration?.takeIf { it > 0L } ?: 0L },
+        isPlaying = { controller?.isPlaying == true },
+        onPlayMoment = { moment ->
+            val activeSong = controller?.currentMediaItem?.toSong()
+            if (activeSong?.videoId == moment.videoId) {
+                controller?.seekTo(moment.startMs)
+                controller?.play()
+            } else {
+                val targetSong = Song(
+                    videoId = moment.videoId,
+                    title = moment.songTitle,
+                    artist = moment.artist,
+                    thumbnailUrl = moment.thumbnailUrl,
+                    fromAutoplay = false,
+                )
+                onPlayMomentRadio(targetSong)
+                scope.launch {
+                    kotlinx.coroutines.delay(450L)
+                    controller?.seekTo(moment.startMs)
+                }
+            }
+        },
+        onSeekTo = { pos -> controller?.seekTo(pos) },
+        onPlay = { controller?.play() },
+        onPause = { controller?.pause() },
+        showMyMoments = showMyMomentsOverlay,
+        onDismissMyMoments = onDismissMyMoments,
+    )
+
+    HelloCinemaSheetHost(
+        onPlayCinemaSongs = { songs, cinemaSel, shuffle ->
+            val activeController = controller ?: return@HelloCinemaSheetHost
+            val ordered = if (shuffle) songs.shuffled() else songs
+            if (ordered.isEmpty()) return@HelloCinemaSheetHost
+            val label = "Hello Cinema · ${cinemaSel.summaryLabel()}"
+            val tagged = ordered.map {
+                it.copy(
+                    radioName = label,
+                    playbackSource = label,
+                    playbackSourceType = PlaybackSourceType.HOME,
+                    playbackSourceId = "hello_cinema:${cinemaSel.language.name}",
+                )
+            }
+            scope.launch {
+                activeController.beginRadioQueue()
+                activeController.playSongs(tagged, 0)
+                activeController.commitRadioQueue()
+            }
+        },
+    )
+}

@@ -1,5 +1,12 @@
 package com.music.hellomusic.ui.screens
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -268,6 +275,11 @@ private fun cardText(pick: TopPick, listenerName: String?): CardText {
             title = stringResource(Res.string.top_pick_discovery_station),
             subtitle = "",
         )
+        TopPickKind.HELLO_CINEMA -> CardText(
+            eyebrow = "Hello Cinema",
+            title = pick.title,
+            subtitle = pick.subtitle,
+        )
     }
 }
 
@@ -354,6 +366,11 @@ private fun TopPickCard(
                 eyebrowColor = PhotoEyebrow
                 branded = false
             }
+            TopPickKind.HELLO_CINEMA -> {
+                HelloCinemaCardArt(pick = pick, modifier = Modifier.fillMaxSize())
+                eyebrowColor = pick.eyebrowColorArgb?.let(::Color) ?: Color(0xFFFFD6CC)
+                branded = true
+            }
         }
         if (branded) {
             Icon(
@@ -410,6 +427,111 @@ private fun CardCaption(text: CardText, eyebrowColor: Color, modifier: Modifier)
 
 /** The line above the title on a photo card: white, let through, as on Apple Music's phone app. */
 private val PhotoEyebrow = Color.White.copy(alpha = 0.62f)
+
+/**
+ * Cinematic language card artwork for Hello Cinema inside "Top Picks for You":
+ * smoothly rotates actor & composer portraits with a subtle zoom drift and
+ * layered bottom gradient for crisp text legibility.
+ */
+@Composable
+private fun HelloCinemaCardArt(
+    pick: TopPick,
+    modifier: Modifier = Modifier,
+) {
+    val startColor = pick.primaryColorArgb?.let(::Color) ?: Color(0xFF1A2540)
+    val endColor = pick.secondaryColorArgb?.let(::Color) ?: Color(0xFF9E2A2B)
+    val motionAllowed = LocalArtworkMotion.current
+    val images = pick.images
+
+    var activeIndex by remember(images) { mutableIntStateOf(0) }
+    LaunchedEffect(images.size, motionAllowed) {
+        if (!motionAllowed || images.size <= 1) return@LaunchedEffect
+        while (true) {
+            delay(4_200L)
+            activeIndex = (activeIndex + 1) % images.size
+        }
+    }
+
+    val zoomScale = if (motionAllowed) {
+        val transition = rememberInfiniteTransition(label = "cinemaCardZoom")
+        val s by transition.animateFloat(
+            initialValue = 1.0f,
+            targetValue = 1.07f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 6_400, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "cinemaZoom",
+        )
+        s
+    } else {
+        1.0f
+    }
+
+    Box(
+        modifier = modifier.background(
+            Brush.linearGradient(
+                colors = listOf(startColor, endColor),
+                start = Offset.Zero,
+                end = Offset(700f, 1000f),
+            ),
+        ),
+    ) {
+        // Subtle ambient cinema lens rings behind portraits
+        Canvas(Modifier.fillMaxSize()) {
+            val center = Offset(size.width * 0.5f, size.height * 0.40f)
+            val baseR = size.minDimension * 0.16f
+            for (ring in 1..3) {
+                drawCircle(
+                    color = Color.White.copy(alpha = 0.11f - ring * 0.02f),
+                    radius = baseR * ring,
+                    center = center,
+                    style = Stroke(width = 2.dp.toPx()),
+                )
+            }
+        }
+
+        if (images.isNotEmpty()) {
+            val safeIdx = activeIndex % images.size
+            Crossfade(
+                targetState = images[safeIdx],
+                animationSpec = tween(durationMillis = 850),
+                label = "cinemaPortraitCrossfade",
+            ) { imageUrl ->
+                val cardModel: Any = remember(imageUrl) {
+                    if (imageUrl.startsWith("http://") || imageUrl.startsWith("https://")) imageUrl
+                    else java.io.File(imageUrl)
+                }
+                AsyncImage(
+                    model = cardModel,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            scaleX = zoomScale
+                            scaleY = zoomScale
+                            alpha = 0.78f
+                        },
+                )
+            }
+        }
+
+        // Bottom readability gradient matching TopPickCard typography hierarchy
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to startColor.copy(alpha = 0.22f),
+                        0.42f to Color.Transparent,
+                        0.70f to Color.Black.copy(alpha = 0.54f),
+                        1.0f to Color.Black.copy(alpha = 0.88f),
+                    ),
+                ),
+        )
+    }
+}
 
 /**
  * A release's card, as Apple Music draws one: the cover whole, as a square at

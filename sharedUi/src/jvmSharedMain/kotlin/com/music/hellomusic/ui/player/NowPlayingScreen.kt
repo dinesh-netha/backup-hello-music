@@ -41,7 +41,9 @@ import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.verticalDrag
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -1281,6 +1283,45 @@ fun NowPlayingScreen(
         loadingText = lyricsLoadingText,
         haptics = haptics,
     )
+    var karaokeModeEnabled by remember { mutableStateOf(false) }
+    var karaokeVocalReduction by remember { mutableStateOf(false) }
+    var karaokeSpeed by remember { mutableStateOf(1.0f) }
+    var karaokeLoopRange by remember { mutableStateOf<Pair<Long, Long>?>(null) }
+
+    LaunchedEffect(karaokeModeEnabled, lyricsOpen, song.videoId) {
+        if (!karaokeModeEnabled || !lyricsOpen) {
+            karaokeLoopRange = null
+            if (karaokeVocalReduction) {
+                karaokeVocalReduction = false
+                PlayerPlatform.host.setKaraokeVocalReduction(false)
+            }
+            if (kotlin.math.abs(karaokeSpeed - 1.0f) >= 0.01f) {
+                karaokeSpeed = 1.0f
+                PlayerPlatform.host.setKaraokePlaybackSpeed(1.0f)
+            }
+        } else {
+            karaokeLoopRange = null
+        }
+    }
+    DisposableEffect(Unit) {
+        onDispose {
+            PlayerPlatform.host.setKaraokeVocalReduction(false)
+            if (kotlin.math.abs(karaokeSpeed - 1.0f) >= 0.01f) {
+                PlayerPlatform.host.setKaraokePlaybackSpeed(1.0f)
+            }
+        }
+    }
+    LaunchedEffect(karaokeModeEnabled, karaokeLoopRange, song.videoId) {
+        val loop = karaokeLoopRange ?: return@LaunchedEffect
+        if (!karaokeModeEnabled) return@LaunchedEffect
+        while (true) {
+            val pos = position.positionMs
+            if (pos >= loop.second) {
+                onSeek(loop.first)
+            }
+            delay(200L)
+        }
+    }
     // The drawer holding the finished card, set the moment Share is confirmed.
     // Nothing is drawn here: the picture is a bitmap and a canvas, which is the
     // phone's to make, so the request is handed down and the sheet comes back
@@ -2593,6 +2634,13 @@ fun NowPlayingScreen(
                                         ?.let { it.start..it.end },
                                     onScrub = onScrub,
                                     onScrubFinished = onScrubFinished,
+                                    onLongPress = {
+                                        PlayerPlatform.host.onLongPressScrubber(
+                                            song = song,
+                                            positionMs = (shown() * durationMs).toLong(),
+                                            durationMs = durationMs,
+                                        )
+                                    },
                                 ) {
                                     PlaybackQualityLabel(
                                         song = song,
@@ -2656,6 +2704,13 @@ fun NowPlayingScreen(
                                     showingRomanization = lyricsTranslation.showingRomanization,
                                     enabled = !lyrics.isNullOrEmpty(),
                                     onClick = lyricsTranslation.toggleRomanization,
+                                )
+                            },
+                            karaokeToggle = {
+                                KaraokeToggleButton(
+                                    active = karaokeModeEnabled,
+                                    enabled = !lyrics.isNullOrEmpty(),
+                                    onClick = { karaokeModeEnabled = !karaokeModeEnabled },
                                 )
                             },
                             translationToggle = {
@@ -4423,11 +4478,57 @@ fun NowPlayingScreen(
                                         onClick = lyricsTranslation.toggleRomanization,
                                     )
                                 }
-                                Box(
+                                if (karaokeModeEnabled) {
+                                    KaraokeControlBar(
+                                        vocalReduction = karaokeVocalReduction,
+                                        verseLoopActive = karaokeLoopRange != null,
+                                        speed = karaokeSpeed,
+                                        onToggleVocalReduction = {
+                                            val next = !karaokeVocalReduction
+                                            karaokeVocalReduction = next
+                                            PlayerPlatform.host.setKaraokeVocalReduction(next)
+                                        },
+                                        onToggleVerseLoop = {
+                                            if (karaokeLoopRange != null) {
+                                                karaokeLoopRange = null
+                                            } else {
+                                                val currentMs = position.positionMs.coerceAtLeast(0L)
+                                                val list = lyrics.orEmpty()
+                                                val idx = list.indexOfLast { it.timeMs <= currentMs }.coerceAtLeast(0)
+                                                val start = list.getOrNull(idx)?.timeMs ?: currentMs
+                                                val end = list.getOrNull((idx + 2).coerceAtMost(list.lastIndex))?.timeMs
+                                                    ?.takeIf { it > start + 2_000L }
+                                                    ?: (start + 15_000L).coerceAtMost(durationMs.coerceAtLeast(start + 5_000L))
+                                                karaokeLoopRange = start to end
+                                            }
+                                        },
+                                        onCycleSpeed = {
+                                            val next = when {
+                                                kotlin.math.abs(karaokeSpeed - 1.0f) < 0.01f -> 0.85f
+                                                kotlin.math.abs(karaokeSpeed - 0.85f) < 0.01f -> 0.75f
+                                                kotlin.math.abs(karaokeSpeed - 0.75f) < 0.01f -> 1.15f
+                                                else -> 1.0f
+                                            }
+                                            karaokeSpeed = next
+                                            PlayerPlatform.host.setKaraokePlaybackSpeed(next)
+                                        },
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .graphicsLayer { alpha = translateFade },
+                                    )
+                                }
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier
                                         .align(Alignment.BottomEnd)
                                         .graphicsLayer { alpha = translateFade },
                                 ) {
+                                    KaraokeToggleButton(
+                                        active = karaokeModeEnabled,
+                                        enabled = translateShown && !lyrics.isNullOrEmpty(),
+                                        onClick = { karaokeModeEnabled = !karaokeModeEnabled },
+                                    )
                                     TranslationToggleButton(
                                         state = lyricsTranslation.translationState,
                                         showingTranslation = lyricsTranslation.showingTranslation,
@@ -4652,6 +4753,13 @@ fun NowPlayingScreen(
                             ?.let { it.start..it.end },
                         onScrub = onScrub,
                         onScrubFinished = onScrubFinished,
+                        onLongPress = {
+                            PlayerPlatform.host.onLongPressScrubber(
+                                song = song,
+                                positionMs = (shown() * durationMs).toLong(),
+                                durationMs = durationMs,
+                            )
+                        },
                     ) {
                         PlaybackQualityLabel(
                             song = song,

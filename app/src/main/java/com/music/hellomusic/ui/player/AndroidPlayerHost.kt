@@ -63,6 +63,18 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
 
     override fun onAutoMixScrubIntent() = AutoMixVisualFeed.cancel()
 
+    override fun onLongPressScrubber(song: Song, positionMs: Long, durationMs: Long) {
+        com.music.hellomusic.ui.components.MomentCaptureBus.open(song, positionMs, durationMs)
+    }
+
+    override fun setKaraokePlaybackSpeed(speed: Float) {
+        AppSettings.setPlaybackSpeed(speed.coerceIn(0.5f, 1.5f))
+    }
+
+    override fun setKaraokeVocalReduction(enabled: Boolean) {
+        com.music.hellomusic.playback.audio.KaraokeVocalReducer.enabled = enabled
+    }
+
     @Composable
     override fun autoMixIncomingReveal(
         eased: () -> Float,

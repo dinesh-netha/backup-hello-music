@@ -109,7 +109,22 @@ suspend fun loadAutoplayTracks(
     // they would only be converted again, when the station's songs are the answer.
     val videos = seedSong.isVideo && seed == seedSong.videoId && !MusicOnlyPlayback.isActive()
     val related = YtMusicRepository.radio(seed, preferVideo = videos).getOrElse { return Result.failure(it) }
-    val extra = QueueBuilder.extend(existing, related, limit * 2, preferVideos = videos)
+    val rawExtra = QueueBuilder.extend(existing, related, limit * 2, preferVideos = videos)
+    if (rawExtra.isEmpty()) return Result.success(emptyList())
+
+    // Enforce active Hello Cinema multi-condition filter across autoplay so unrelated
+    // songs are never silently introduced when a filtered cinema session is playing.
+    val cinemaSelection = com.music.hellomusic.data.cinema.HelloCinemaSessionGate.activeSelection.value
+    val extra = if (cinemaSelection != null) {
+        if (seedSong.playbackSourceId?.startsWith("hello_cinema:") == true) {
+            rawExtra.filter { com.music.hellomusic.data.cinema.HelloCinemaMatcher.matchesSelection(it, cinemaSelection) }
+        } else {
+            com.music.hellomusic.data.cinema.HelloCinemaSessionGate.clear()
+            rawExtra
+        }
+    } else {
+        rawExtra
+    }
     if (extra.isEmpty()) return Result.success(emptyList())
 
     val recentArtistCounts = existing.takeLast(8)

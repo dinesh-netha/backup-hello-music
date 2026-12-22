@@ -111,6 +111,8 @@ fun LibraryScreen(
      * app, since which of those exist is the platform's business.
      */
     links: List<LibraryLink>,
+    /** Optional separate section placed directly beneath [links] (under Cached songs). */
+    afterLinks: (@Composable () -> Unit)? = null,
     /**
      * The "On device" shelf under that list: the releases kept on this device
      * whole. Left off the page entirely while there are none.
@@ -145,6 +147,9 @@ fun LibraryScreen(
             item(key = "replay") { replay() }
             if (links.isNotEmpty()) {
                 item(key = "links") { LibraryLinkList(links = links, onClick = onShelfItemClick) }
+            }
+            if (afterLinks != null) {
+                item(key = "afterLinks") { afterLinks() }
             }
             if (deviceItems.isNotEmpty()) {
                 item(key = "shelf:$onDevice") {
