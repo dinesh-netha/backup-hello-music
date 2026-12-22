@@ -8,8 +8,8 @@
  * No "v" in the name — the in-app updater reads it as a number; the "v" is the
  * release tag's alone.
  */
-extra["hellomusicVersionCode"] = 58
-extra["hellomusicVersionName"] = "1.1.4"
+extra["hellomusicVersionCode"] = 59
+extra["hellomusicVersionName"] = "1.2.0"
 
 /*
  * Bump this by hand before cutting each sideloaded test build ("beta2",
