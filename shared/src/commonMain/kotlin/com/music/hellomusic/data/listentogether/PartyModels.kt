@@ -143,6 +143,8 @@ data class PartyPreview(
     val maxMembers: Int = 5,
     val isFull: Boolean = false,
     val members: List<PartyPreviewMember> = emptyList(),
+    /** Older servers omit presence in their preview response. */
+    val hostConnected: Boolean? = null,
 )
 
 @Serializable

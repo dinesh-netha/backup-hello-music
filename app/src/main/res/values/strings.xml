@@ -291,7 +291,7 @@
     <string name="blocking">Blocking</string>
     <string name="crossfade">Crossfade</string>
     <string name="crossfade_subtitle">Blends one track into the next</string>
-    <string name="automix">Automix [BETA]</string>
+    <string name="automix">Automix</string>
     <string name="automix_art_transition">Art transition</string>
     <string name="automix_art_transition_subtitle">Smoothly blends cover art between tracks during AutoMix.</string>
     <string name="automix_mini_art_transition">Mini-player art transition</string>
@@ -440,7 +440,7 @@
     <string name="dont_repeat_songs">Don’t repeat songs in current session</string>
     <string name="stop_music_on_close">Stop music on close from recents</string>
     <string name="stop_music_on_close_subtitle">Stops playback when swiped away from recent apps</string>
-    <string name="dynamic_island" translatable="false">Dynamic Island</string>
+    <string name="dynamic_island" translatable="false">Dynamic Island [BETA]</string>
     <string name="dynamic_island_subtitle">The playing song around your front camera, over every app</string>
     <string name="dynamic_island_needs_permission">Needs permission to display over other apps. Tap to allow it</string>
     <string name="dynamic_island_in_app">Show inside Hello Music</string>

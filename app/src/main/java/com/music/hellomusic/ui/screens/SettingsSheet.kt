@@ -797,7 +797,7 @@ fun SettingsScreen(
                     onClick = onDrivingMode,
                 )
             }
-            val myMomentsTitle = "My Moments"
+            val myMomentsTitle = "My Moments [BETA]"
             row(myMomentsTitle, "moments", "clips", "bookmarks", "chorus", "bgm") {
                 SettingsRow(
                     icon = SfIcons.Star,
@@ -806,7 +806,7 @@ fun SettingsScreen(
                     onClick = { showMyMoments = true },
                 )
             }
-            val helloDjEqTitle = "Hello DJ & Per-Device Smart EQ"
+            val helloDjEqTitle = "Hello DJ & Per-Device Smart EQ [BETA]"
             row(helloDjEqTitle, "dj", "eq", "equalizer", "bluetooth", "car", "dac", "crossfade") {
                 SettingsRow(
                     icon = SfIcons.Tune,

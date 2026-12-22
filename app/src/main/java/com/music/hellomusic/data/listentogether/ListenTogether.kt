@@ -1015,7 +1015,8 @@ object ListenTogether {
                 post(
                     "$targetBase/api/parties/$cleanedTargetCode/join",
                     JoinRequest(who.userId, who.deviceId, who.name, who.avatar),
-                    storedTokenFor(cleanedTargetCode),
+                    // A code can exist on both servers. Never send a rejoin token to another one.
+                    if (oldServerBase == targetBase) storedTokenFor(cleanedTargetCode) else null,
                 )
             }
 
@@ -1665,7 +1666,9 @@ object ListenTogether {
             refuseIfRecentlyKicked(cleaned)
             val base = resolveHttpBase(server ?: effectiveIdleServerBase())
             if (base.isBlank()) throw PartyException("no_server", "Set the party server address first.")
-            val response = http.get("$base/api/parties/$cleaned/preview")
+            val response = http.get("$base/api/parties/$cleaned/preview") {
+                timeout { requestTimeoutMillis = 15_000L }
+            }
             if (!response.status.isSuccess()) {
                 val problem = response.toPartyException()
                 // A server that predates this endpoint is not the same answer

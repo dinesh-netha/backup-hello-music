@@ -536,6 +536,7 @@ type Party struct {
 	CreatedAtMs     int64
 	TouchedAtMs     int64
 	EmptySinceMs    *int64
+	ended           bool // Last member left. A new room awaiting its first host is also empty.
 }
 
 func NewParty(code string) *Party {
@@ -689,6 +690,9 @@ func (p *Party) Remove(memberId string) *Member {
 		return nil
 	}
 	delete(p.Members, memberId)
+	if len(p.Members) == 0 {
+		p.ended = true
+	}
 	if m.IsHost && len(p.Members) > 0 {
 		for _, next := range p.Members {
 			next.IsHost = true
@@ -772,7 +776,7 @@ func (p *Party) ExpiredMembers(now int64) []*Member {
 }
 
 func (p *Party) IsExpired(now int64) bool {
-	if now-p.CreatedAtMs > config.PartyMaxAgeMs {
+	if p.ended || now-p.CreatedAtMs > config.PartyMaxAgeMs {
 		return true
 	}
 	if p.EmptySinceMs != nil {

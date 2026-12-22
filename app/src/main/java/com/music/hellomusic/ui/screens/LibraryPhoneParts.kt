@@ -147,7 +147,7 @@ fun HelloMomentsLibrarySection(
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(
-                    text = "My Moments",
+                    text = "My Moments [BETA]",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onBackground,

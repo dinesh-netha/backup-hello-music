@@ -468,6 +468,11 @@ func handleJoinParty(w http.ResponseWriter, r *http.Request) {
 	}
 
 	p.Lock()
+	if !canUseInvite(p) {
+		p.Unlock()
+		jsonError(w, http.StatusNotFound, "no_such_party", "This party has ended.")
+		return
+	}
 	// The credential travels in the Authorization header rather than the body: it
 	// is the token this membership was issued, and a device id alone no longer
 	// reclaims it.
@@ -495,6 +500,12 @@ func handleJoinParty(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// The housekeeper removes expired rooms later. An invite must stop working
+// immediately after the last member leaves. Caller holds the party lock.
+func canUseInvite(p *party.Party) bool {
+	return len(p.Members) != 0 && !p.IsExpired(clock.NowMs())
+}
+
 // handlePreviewParty answers who is in a party, without a token and without
 // joining it.
 //
@@ -520,6 +531,11 @@ func handlePreviewParty(w http.ResponseWriter, r *http.Request) {
 	}
 
 	p.Lock()
+	if !canUseInvite(p) {
+		p.Unlock()
+		jsonError(w, http.StatusNotFound, "no_such_party", "This party has ended.")
+		return
+	}
 	// Joined order, as the snapshot uses: the caller draws the first few faces
 	// and counts the rest, so which faces those are must not change between two
 	// reads of an unchanged party.
@@ -532,6 +548,7 @@ func handlePreviewParty(w http.ResponseWriter, r *http.Request) {
 	})
 	members := make([]map[string]interface{}, 0, len(ordered))
 	hostName := ""
+	hostConnected := false
 	for _, m := range ordered {
 		members = append(members, map[string]interface{}{
 			"displayName": m.DisplayName,
@@ -540,15 +557,17 @@ func handlePreviewParty(w http.ResponseWriter, r *http.Request) {
 		})
 		if m.IsHost {
 			hostName = m.DisplayName
+			hostConnected = m.Connected
 		}
 	}
 	preview := map[string]interface{}{
-		"code":        p.Code,
-		"hostName":    hostName,
-		"memberCount": len(p.Members),
-		"maxMembers":  p.MaxMembers,
-		"isFull":      len(p.Members) >= p.MaxMembers,
-		"members":     members,
+		"code":          p.Code,
+		"hostName":      hostName,
+		"hostConnected": hostConnected,
+		"memberCount":   len(p.Members),
+		"maxMembers":    p.MaxMembers,
+		"isFull":        len(p.Members) >= p.MaxMembers,
+		"members":       members,
 	}
 	p.Unlock()
 
@@ -871,7 +890,21 @@ func handleInviteLanding(w http.ResponseWriter, r *http.Request) {
 	}
 
 	p := store.Find(code)
-	if p == nil {
+	currentSongTitle := ""
+	currentSongArtist := ""
+	memberCount := 0
+	active := false
+	if p != nil {
+		p.Lock()
+		active = !p.IsExpired(clock.NowMs())
+		if p.Playback != nil && p.Playback.Track != nil {
+			currentSongTitle = p.Playback.Track.Title
+			currentSongArtist = p.Playback.Track.Artist
+		}
+		memberCount = len(p.Members)
+		p.Unlock()
+	}
+	if !active {
 		w.WriteHeader(http.StatusNotFound)
 		_ = inviteTemplate.Execute(w, invitePageData{
 			Code:     code,
@@ -882,16 +915,6 @@ func handleInviteLanding(w http.ResponseWriter, r *http.Request) {
 
 	deepLink := fmt.Sprintf("hellomusic://party/%s?server=%s", url.PathEscape(code), url.QueryEscape(origin))
 	intentURI := fmt.Sprintf("intent://party/%s?server=%s#Intent;scheme=hellomusic;end", url.PathEscape(code), url.QueryEscape(origin))
-
-	currentSongTitle := ""
-	currentSongArtist := ""
-	p.Lock()
-	if p.Playback != nil && p.Playback.Track != nil {
-		currentSongTitle = p.Playback.Track.Title
-		currentSongArtist = p.Playback.Track.Artist
-	}
-	memberCount := len(p.Members)
-	p.Unlock()
 
 	w.WriteHeader(http.StatusOK)
 	_ = inviteTemplate.Execute(w, invitePageData{

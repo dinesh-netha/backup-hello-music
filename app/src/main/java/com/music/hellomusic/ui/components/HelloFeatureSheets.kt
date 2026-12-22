@@ -716,7 +716,7 @@ fun MyMomentsDialog(
     LaunchedEffect(Unit) { MusicMomentsRepository.init(context) }
     val moments by MusicMomentsRepository.moments.collectAsStateWithLifecycle()
     val activeLoop by MusicMomentsRepository.activeRepeatMoment.collectAsStateWithLifecycle()
-    FrostedFeatureDialog(title = "My Moments", subtitle = "${moments.size} saved timestamp clips", onDismiss = onDismiss) {
+    FrostedFeatureDialog(title = "My Moments [BETA]", subtitle = "${moments.size} saved timestamp clips", onDismiss = onDismiss) {
         if (activeLoop != null) {
             Row(
                 modifier = Modifier
@@ -901,7 +901,7 @@ fun HelloDjAndSmartEqDialog(onDismiss: () -> Unit) {
     var selectedRoute by remember { mutableStateOf(AudioOutputRoute.BLUETOOTH_EARBUDS) }
     var profile by remember(selectedRoute) { mutableStateOf(DeviceEqProfileStore.getProfile(selectedRoute)) }
 
-    FrostedFeatureDialog(title = "Hello DJ & Per-Device Smart EQ", subtitle = "Transition style & per-route EQ", onDismiss = onDismiss) {
+    FrostedFeatureDialog(title = "Hello DJ & Per-Device Smart EQ [BETA]", subtitle = "Transition style & per-route EQ", onDismiss = onDismiss) {
         Text("Hello DJ Mode", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = Color(0xFF111111))
         Spacer(Modifier.height(6.dp))
         Row(
