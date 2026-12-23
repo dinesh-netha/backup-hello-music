@@ -28,7 +28,7 @@
 
 <div align="center">
 
-<img src="Banner.png" alt="Hello Music banner" width="100%" />
+<video src="Banner.mp4" controls autoplay loop muted playsinline width="100%"></video>
 
 <h1><a id="features"></a>Features</h1>
 
@@ -63,7 +63,7 @@
 - **Artwork-adaptive color palette** — UI colors automatically shift to match whatever album cover is playing.
 - **Liquid Glass & Dynamic Island** — frosted, translucent glass layers crafted for Android, Web, and Windows Desktop.
 
-#### Controls & Tweaks
+#### Controls & Tweaksx`
 - **Smart network quality limits** — set independent streaming caps for Wi-Fi and mobile data.
 - **Speed & silence controls** — adjust playback speed (0.5×–2.0×) and automatically trim dead air.
 - **Flexible sleep timer** — choose countdown presets or stop automatically once the current track ends.
